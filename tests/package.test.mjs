@@ -1,0 +1,89 @@
+import { createHash } from 'node:crypto'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const json = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
+const lock = json('upstream.lock')
+const market = json('.agents/plugins/marketplace.json')
+const [entry] = market.plugins
+const pkg = resolve(root, entry.source.path)
+const git = (...args) => execFileSync('git', ['-C', join(root, '../cursor-plugins'), ...args])
+
+test('独立命名，只有 Codex 原生清单，保留许可', () => {
+  assert.equal(market.name, 'pstack-local')
+  assert.equal(entry.name, 'pstack-codex')
+  assert.equal(entry.source.source, 'local')
+  const manifest = JSON.parse(readFileSync(join(pkg, '.codex-plugin/plugin.json')))
+  assert.equal(manifest.name, entry.name)
+  assert.equal(manifest.version, lock.version)
+  assert.equal(manifest.skills, './skills/')
+  assert.equal(manifest.author.name, 'xzh')
+  assert.match(manifest.description, /Lauren Tan/)
+  for (const path of ['.cursor-plugin', '.claude-plugin', 'plugin.json', 'automations', 'agents']) {
+    assert.equal(existsSync(join(pkg, path)), false, path)
+  }
+  assert.deepEqual(readFileSync(join(pkg, 'LICENSE')), git('show', lock.commit + ':pstack/LICENSE'))
+})
+
+const guided = [
+  'arena', 'automate-me', 'figure-it-out', 'how', 'interrogate', 'ketchup',
+  'maintain-verification-skill', 'no-comments', 'poteto-help', 'poteto-mode',
+  'principle-build-the-lever', 'principle-guard-the-context-window',
+  'recall', 'setup-pstack', 'show-me-your-work', 'swarm'
+]
+
+test('60 个 Skill 与固定提交同名，去掉适配提示和 setup 描述后逐文件核对上游 Git 对象', () => {
+  const prefix = lock.commit + ':pstack'
+  const expected = git('ls-tree', '-r', prefix, '--', 'skills', 'docs/guide').toString().trim().split('\n')
+  const names = expected.map(line => line.split('\t')[1]).filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))
+  assert.equal(names.length, lock.skillCount)
+  assert.ok(names.includes('skills/poteto-mode/SKILL.md'))
+  assert.deepEqual(readdirSync(join(pkg, 'skills')).sort(), names.map(n => n.split('/')[1]).sort())
+  for (const line of expected) {
+    const [modeAndHash, path] = line.split('\t')
+    const hash = modeAndHash.split(' ')[2]
+    let file = readFileSync(join(pkg, path))
+    const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
+    if (guided.includes(skill)) {
+      let body = file.toString()
+      const notes = body.match(/^In Codex, .+$/gm)
+      assert.equal(notes?.length, 1, path)
+      const link = notes[0].match(/\[Codex guide\]\(([^)]+)\)/)
+      assert.ok(link, path)
+      assert.equal(resolve(pkg, dirname(path), link[1]), join(pkg, 'docs/harness/codex.md'))
+      body = body.replace('\n\n' + notes[0], '')
+      if (skill === 'setup-pstack') {
+        assert.match(notes[0], /only the setup-pstack section/)
+        assert.match(body, /^description: Initialize pstack roles/m)
+        assert.match(body, /# Setup pstack\n\n````text\n[\s\S]+\n````\n$/)
+        body = body.replace('\n\n````text', '').replace(/````\n$/, '')
+        const original = git('show', prefix + '/' + path).toString()
+        body = body.replace(/^description: .+$/m, original.match(/^description: .+$/m)[0])
+      }
+      file = Buffer.from(body)
+    }
+    const actual = createHash('sha1').update('blob ' + file.length + '\0').update(file).digest('hex')
+    assert.equal(actual, hash, path)
+  }
+})
+
+test('单一映射、两份角色和项目安装脚本随包分发', () => {
+  for (const path of ['docs/harness/codex.md', 'scripts/install-agents.mjs',
+    'templates/agents/poteto-agent.toml', 'templates/agents/comment-sicko.toml']) {
+    assert.deepEqual(readFileSync(join(pkg, path)), readFileSync(join(root, 'adapter', path)))
+  }
+  const guide = readFileSync(join(pkg, 'docs/harness/codex.md'), 'utf8')
+  const entry = readFileSync(join(pkg, 'skills/poteto-mode/SKILL.md'), 'utf8')
+  assert.ok(guide.includes('(../../skills/poteto-mode/SKILL.md#subagents)'))
+  assert.match(entry, /## Subagents\n[\s\S]+\*\*Fresh subagents by default\.\*\*/)
+  for (const term of ['spawn_agent', 'task_name', 'message', 'agent_type', 'fork_turns: "none"',
+    'fork_turns: "all"', 'worker.md', 'scripts/install-agents.mjs', 'comment-sicko', 'poteto-agent',
+    'send_message', 'followup_task', 'list_agents']) {
+    assert.ok(guide.includes(term), term)
+  }
+})

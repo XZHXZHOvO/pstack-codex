@@ -1,0 +1,124 @@
+// 仅用本机模拟端点。调查路径由测试指定，Codex 实际执行只读命令。
+import assert from 'node:assert/strict'
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { dirname, join } from 'node:path'
+
+function investigation(entry) {
+  const guide = entry.match(/\[[^\]\n]*\]\(([^()\n]*codex\.md)\)/)?.[1]
+  assert.equal(guide, '../../docs/harness/codex.md', 'Missing or incorrect Codex guide link')
+  return [guide, 'playbooks/investigation.md', '../why/SKILL.md', '../unslop/SKILL.md']
+}
+
+function verifyRead(before, after, expected, path) {
+  assert.ok(before.tools.some(t => t.type === 'function' && t.name === expected.name), expected.name)
+  const [call, result] = after.input.slice(-2)
+  assert.equal(call.type, 'function_call')
+  assert.equal(call.call_id, expected.call_id)
+  assert.equal(call.name, expected.name)
+  const args = JSON.parse(expected.arguments)
+  assert.deepEqual(JSON.parse(call.arguments), args)
+  assert.equal(result.type, 'function_call_output')
+  assert.equal(result.call_id, call.call_id)
+  assert.match(result.output, /\nProcess exited with code 0\n/, path)
+  const marker = '\nOutput:\n'
+  assert.ok(result.output.includes(marker), path)
+  const body = result.output.slice(result.output.indexOf(marker) + marker.length)
+  const cached = join(args.workdir, path)
+  assert.equal(realpathSync(cached), cached)
+  const file = readFileSync(cached)
+  const packaged = new URL('../dist/pstack-codex/skills/poteto-mode/' + path, import.meta.url)
+  assert.deepEqual(file, readFileSync(packaged), 'Cache differs from package: ' + path)
+  assert.deepEqual(Buffer.from(body), file, 'Tool output differs from cache: ' + path)
+  console.log('Scripted', call.call_id, path, file.length, 'bytes verified')
+}
+
+export async function openProbe(codexHome) {
+  const samples = []
+  let calls = []
+  const server = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/responses') {
+      res.writeHead(404).end()
+      return
+    }
+    try {
+      const chunks = []
+      for await (const piece of req) chunks.push(piece)
+      const payload = JSON.parse(Buffer.concat(chunks))
+      const item = calls[samples.length] ?? {id: 'stub', role: 'assistant', type: 'message',
+        content: [{type: 'output_text', text: 'Local protocol probe only.'}]}
+      samples.push(payload)
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      for (const event of [
+        {type: 'response.created', response: {id: 'probe'}},
+        {type: 'response.output_item.done', item},
+        {type: 'response.completed', response: {id: 'probe', status: 'completed'}}
+      ]) res.write('data: ' + JSON.stringify(event) + '\n\n')
+      res.end()
+    } catch {
+      res.writeHead(400).end()
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  appendFileSync(join(codexHome, 'config.toml'), [
+    '', '[model_providers.local_probe]', 'name = "Local protocol probe"',
+    'base_url = "http://127.0.0.1:' + server.address().port + '/v1"', 'wire_api = "responses"', ''
+  ].join('\n'))
+  return {
+    close() { server.close(); server.closeAllConnections() },
+    async exercise(skills, request, nextMessage, cwd, reference) {
+      let callId = 10
+      async function run(dir, route) {
+        const skill = skills.find(s => s.name.endsWith(':' + dir))
+        assert.ok(skill, dir)
+        const source = readFileSync(skill.path, 'utf8')
+        const paths = route ? route(source) : []
+        samples.length = 0
+        calls = paths.map((path, index) => ({
+          type: 'function_call', id: 'fc_' + index, name: 'exec_command', call_id: 'read_' + (index + 1),
+          arguments: JSON.stringify({ cmd: 'cat ' + path, workdir: dirname(skill.path), login: false })
+        }))
+        const { thread, sandbox } = await request(callId++, 'thread/start', {
+          cwd, modelProvider: 'local_probe', model: 'gpt-5.4',
+          ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never'
+        })
+        assert.equal(thread.modelProvider, 'local_probe')
+        assert.equal(thread.ephemeral, true)
+        assert.equal(sandbox.type, 'readOnly')
+        assert.equal(sandbox.networkAccess, false)
+        const prompt = '$' + skill.name + (paths.length
+          ? ' 只调查为什么当初选择重复发送通知，解释设计动机，不改文件。'
+          : ' 只调查重复通知的原因，不改文件。')
+        await request(callId++, 'turn/start', { threadId: thread.id, input: [
+          { type: 'text', text: prompt }, { type: 'skill', name: skill.name, path: skill.path }
+        ] })
+        for (;;) {
+          const msg = await nextMessage()
+          if (msg.method === 'error') throw Error(JSON.stringify(msg.params))
+          if (msg.method === 'turn/completed' && msg.params.threadId === thread.id) {
+            assert.equal(msg.params.turn.status, 'completed')
+            break
+          }
+        }
+        assert.equal(samples.length, 1 + paths.length, 'Expected one initial request and one per read')
+        const texts = samples[0].input.flatMap(m => Array.isArray(m.content) ? m.content.map(v => v.text || '') : [])
+        assert.ok(texts.includes(prompt))
+        const prefix = '<skill>\n<name>' + skill.name + '</name>\n<path>' + skill.path + '</path>\n'
+        const body = texts.find(t => t.startsWith(prefix))
+        assert.ok(body?.endsWith('\n</skill>'), 'Missing explicit skill input: ' + skill.name)
+        const actual = body.slice(prefix.length, -'\n</skill>'.length)
+        assert.ok(source.startsWith(actual) && actual.length, 'Injected text does not match ' + dir)
+        const complete = actual === source
+        if (!route) {
+          console.log(dir, Buffer.byteLength(actual) + '/' + Buffer.byteLength(source), complete ? 'complete' : 'truncated')
+        }
+        if (!reference) assert.ok(complete, 'Skill body truncated: ' + dir)
+        paths.forEach((path, i) => verifyRead(samples[i], samples[i + 1], calls[i], path))
+      }
+      for (const dir of ['poteto-mode', 'poteto-help', 'statechart', 'setup-pstack']) await run(dir)
+      if (!reference) await run('poteto-mode', investigation)
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { buildSkills } from './adapt-skills.mjs'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -21,22 +22,6 @@ const manifest = {
   description: 'Codex workflows maintained by xzh, based on pstack by ' + source.author.name + '.',
   author: { name: 'xzh' }, license: source.license, homepage: source.homepage,
   skills: './skills/'
-}
-
-// 只加入口指引。Task 的调用参数与回退规则在同一份说明里维护。
-const usesDelegation = /\bTask\b|\b[Ss]pawn\b|\b[Ss]ubagents?\b|ask the user|subagent_type|generalPurpose|pstack-models\.mdc|poteto-agent|comment-sicko/
-function adaptSkill(path, name) {
-  let text = readFileSync(path, 'utf8')
-  if (!usesDelegation.test(text)) return
-  if (!/^# .+$/m.test(text)) throw Error('Missing skill title: ' + name)
-  const link = '[Codex guide](../../docs/harness/codex.md)'
-  let note = 'In Codex, read the ' + link + ' once before following this workflow. It overrides Cursor-specific instructions.'
-  if (name === 'setup-pstack') {
-    text = text.replace(/^description: .+$/m, 'description: Initialize pstack roles or guide changes to project models and reasoning effort. Use for setup-pstack, lowering effort, or changing review and worker preferences.')
-    note = 'In Codex, execute only the setup-pstack section of the ' + link + ' and stop. The Cursor steps below are reference material only.'
-    text = text.replace(/^# .+$/m, title => title + '\n\n````text') + '````\n'
-  }
-  writeFileSync(path, text.replace(/^# .+$/m, title => title + '\n\n' + note))
 }
 
 // 独立维护各项适配，安装包始终只有一份工具映射。
@@ -70,7 +55,7 @@ try {
     mkdirSync(dirname(dest), { recursive: true })
     copyFileSync(join(root, 'adapter', file), dest)
   }
-  for (const skill of skills) adaptSkill(join(next, 'skills', skill, 'SKILL.md'), skill)
+  buildSkills(root, next, skills)
   writeFileSync(join(next, '.codex-plugin/plugin.json'), JSON.stringify(manifest, null, 2) + '\n')
   writeFileSync(join(next, marker), lock.commit + '\n')
   mkdirSync(join(root, 'dist'), { recursive: true })

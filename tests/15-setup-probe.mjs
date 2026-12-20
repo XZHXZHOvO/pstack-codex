@@ -14,13 +14,15 @@ try {
   const config = { version: 1, roles: { review } }
   const invoke = (file, ...args) => execFileSync(process.execPath,
     [join(pkg, 'scripts', file + '.mjs'), '--project', cwd, ...args], options)
-  const setup = () => invoke('install-agents') +
-    invoke('project-preferences', '--init', JSON.stringify(config))
+  const plan = () => JSON.parse(invoke('project-preferences', '--plan'))
+  const setup = () => invoke('project-preferences', '--setup', plan().revision, JSON.stringify(config))
+  assert.equal(plan().initialized, false)
   const receipts = setup().trim().split('\n')
   assert.equal(receipts.length, 3)
   assert.equal(setup().match(/Unchanged/g).length, 3)
-  const actual = JSON.parse(invoke('project-preferences'))
-  assert.deepEqual(actual, config)
+  const actual = JSON.parse(invoke('project-preferences', '--ready'))
+  assert.equal(actual.initialized, true)
+  assert.deepEqual(actual.roles.review, review)
   const { request, turn } = await childRequest(probe, 'review',
     'Use gpt-5.6-sol with high effort for this review.', actual.roles.review)
   assert.equal(request.model, review.model)

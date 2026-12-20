@@ -11,7 +11,7 @@ const playbook = name => read('poteto-mode/playbooks/' + name + '.md')
 
 function entries(name) {
   if (['arena', 'swarm', 'figure-it-out'].includes(name)) {
-    const phases = read(name + '/SKILL.md').match(/^## Phase .+$/gm).map(line => line.slice(3))
+    const phases = read(name + '/workflow.md').match(/^## Phase .+$/gm).map(line => line.slice(3))
     if (name === 'figure-it-out') phases.unshift('Read the Principles section of poteto-mode')
     return phases
   }

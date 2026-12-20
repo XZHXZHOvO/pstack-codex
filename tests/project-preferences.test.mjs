@@ -46,6 +46,27 @@ function fails(result, reason) {
   assert.equal(result.stdout, '')
 }
 
+test('安装包中 59 个工作流只向完成 setup 的项目返回完整正文', t => {
+  const { env, project, other, home } = fixture(t)
+  const pkg = fileURLToPath(new URL('../dist/pstack-codex/', import.meta.url))
+  const helper = join(pkg, 'scripts/project-preferences.mjs')
+  const run = (target, ...args) => spawnSync(process.execPath, [helper, '--project', target, ...args],
+    { cwd: other, encoding: 'utf8', env, timeout: 5000 })
+  const names = readdirSync(join(pkg, 'skills')).filter(name => name !== 'setup-pstack')
+  assert.equal(names.length, 59)
+  for (const name of names) fails(run(project, '--open', name), /setup-pstack/)
+  assert.deepEqual(readdirSync(project), [])
+  ok(run(project, '--setup', 'missing', JSON.stringify(defaults)))
+  for (const name of names) {
+    const expected = readFileSync(join(pkg, 'skills', name, 'workflow.md'), 'utf8')
+    assert.equal(ok(run(project, '--open', name)), expected, name)
+  }
+  fails(run(project, '--open', '../setup-pstack'), /Usage/)
+  fails(run(other, '--open', 'poteto-mode'), /setup-pstack/)
+  assert.deepEqual(readdirSync(other), [])
+  assert.deepEqual(readdirSync(home), [])
+})
+
 test('无偏好时读取不创建文件，两个项目各自读取，安装角色不写偏好', t => {
   const { project, other, home, config, file, read, init, install } = fixture(t)
   assert.deepEqual(JSON.parse(ok(read())), defaults)
@@ -117,7 +138,7 @@ test('服务等级跟随 Codex，旧偏好可保留和撤销但不参与派发',
 test('首次引导可预览、改选和取消，未保存时三类都用 Astra xhigh', t => {
   const { project, config, read } = fixture(t)
   const plan = (...args) => JSON.parse(ok(read(project, '--plan', ...args)))
-  const initial = { revision: 'missing', roles: { implementation: full, review: full, worker: full } }
+  const initial = { initialized: false, revision: 'missing', roles: { implementation: full, review: full, worker: full } }
   assert.deepEqual(plan(), initial)
   const preview = plan(lowerReview)
   assert.deepEqual(preview.roles, { ...initial.roles, review: JSON.parse(lowerReview).roles.review })
@@ -127,6 +148,57 @@ test('首次引导可预览、改选和取消，未保存时三类都用 Astra x
   assert.deepEqual(plan().roles, preview.roles)
   assert.deepEqual(JSON.parse(ok(read())), JSON.parse(lowerReview))
   fails(read(project, '--apply', 'missing', input), /conflict/i)
+})
+
+test('项目必须完成 setup，预览、仅安装角色、历史偏好和另一仓库均不放行', t => {
+  const { project, other, read, install, init, config, file } = fixture(t)
+  const ready = (p = project) => read(p, '--ready')
+  const plan = () => JSON.parse(ok(read(project, '--plan')))
+  const empty = JSON.stringify(defaults)
+  fails(ready(), /setup-pstack/)
+  fails(read(project, '--open', 'bro'), /setup-pstack/)
+  assert.equal(plan().initialized, false)
+  assert.equal(existsSync(config), false)
+  fails(init(project, '{"version":1,"roles":{},"initialized":true}'), /invalid/i)
+  ok(install())
+  fails(ready(), /setup-pstack/)
+  ok(init(project, lowerReview))
+  fails(ready(), /setup-pstack/)
+  const before = plan()
+  fails(read(project, '--setup', 'missing', empty), /conflict/i)
+  ok(read(project, '--setup', before.revision, empty))
+  const active = JSON.parse(ok(ready()))
+  assert.equal(active.initialized, true)
+  assert.deepEqual(active.roles, before.roles)
+  fails(ready(other), /setup-pstack/)
+  assert.equal(existsSync(join(other, '.codex')), false)
+  fails(read(project, '--apply', active.revision, '{"version":1,"roles":{},"initialized":true}'), /invalid/i)
+  fails(read(project, '--open', '../bro'), /usage/i)
+  assert.equal(JSON.parse(readFileSync(file)).initialized, true)
+})
+
+test('选择全默认值仍完成初始化，角色冲突不写完成标记，重跑不覆盖', t => {
+  const { project, read, config, file } = fixture(t)
+  const setup = rev => read(project, '--setup', rev, JSON.stringify(defaults))
+  const role = join(config, 'agents', 'poteto-agent.toml')
+  mkdirSync(join(config, 'agents'), { recursive: true })
+  writeFileSync(role, 'local')
+  const failed = setup('missing')
+  assert.equal(failed.status, 1)
+  assert.match(failed.stderr, /conflict/i)
+  assert.equal(readFileSync(role, 'utf8'), 'local')
+  assert.equal(existsSync(file), false)
+  fails(read(project, '--ready'), /setup-pstack/)
+  rmSync(role)
+  assert.equal(ok(setup('missing')).match(/Installed /g).length, 3)
+  const saved = JSON.parse(ok(read(project, '--ready')))
+  assert.deepEqual(saved.roles, { implementation: full, review: full, worker: full })
+  assert.equal(ok(setup(saved.revision)).match(/Unchanged /g).length, 3)
+  const out = ok(read(project, '--apply', saved.revision, lowerReview))
+  const updated = JSON.parse(ok(read(project, '--ready')))
+  assert.deepEqual(updated.roles.review, JSON.parse(lowerReview).roles.review)
+  ok(read(project, '--restore', updated.revision, out.match(/^Previous (.+)$/m)[1]))
+  assert.deepEqual(JSON.parse(ok(read(project, '--ready'))), saved)
 })
 
 test('再次引导只改选中字段，避免覆盖并发修改，可还原原配置', t => {

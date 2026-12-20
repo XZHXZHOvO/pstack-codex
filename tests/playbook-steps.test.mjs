@@ -14,7 +14,7 @@ function checklist(name, ...args) {
 
 test('每本 Playbook 按原顺序生成待办，文字版与工具输入一致', () => {
   const files = readdirSync(playbooks).filter(file => file.endsWith('.md'))
-  const entry = readFileSync(join(playbooks, '../SKILL.md'), 'utf8')
+  const entry = readFileSync(join(playbooks, '../workflow.md'), 'utf8')
   const routes = entry.trim().split('\n').at(-1).replace(/\.$/, '').split(', ')
   assert.deepEqual(files.sort(), routes.map(name => name.toLowerCase().replaceAll(' ', '-') + '.md').sort())
   for (const file of files) {
@@ -46,7 +46,7 @@ test('Feature 的四项检查保留在第 3 步，Autopilot-stack 继承验收�
 
 test('三种按阶段执行的技能逐项覆盖，未知路径无法生成清单', () => {
   for (const name of ['swarm', 'arena', 'figure-it-out']) {
-    const source = readFileSync(join(pkg, 'skills', name, 'SKILL.md'), 'utf8')
+    const source = readFileSync(join(pkg, 'skills', name, 'workflow.md'), 'utf8')
     const phases = source.match(/^## Phase .+$/gm).map(line => line.slice(3))
     if (name === 'figure-it-out') phases.unshift('Read the Principles section of poteto-mode')
     assert.deepEqual(checklist(name).split('\n').map(line => line.replace(/^\[pending\] \d+\. /, '')), phases)

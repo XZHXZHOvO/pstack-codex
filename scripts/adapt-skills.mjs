@@ -1,0 +1,109 @@
+import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+// Keep frontmatter discoverable. Only the setup entry carries a workflow before initialization.
+function entry(header, name) {
+  return header + [
+    '',
+    '# ' + name + ' · pstack-codex',
+    '',
+    'First resolve the target project root (Git root for a repository) and the package root two directories above this SKILL.md. Use absolute paths. Run only this read-only check before starting the workflow:',
+    '',
+    '```sh',
+    'node "<package>/scripts/project-preferences.mjs" --project "<project>" --open ' + name,
+    '```',
+    '',
+    'On failure stop. Explain the error and direct the user to `$pstack-codex:setup-pstack` for this project. Do not write, delegate, open a workflow directly or start work with defaults.',
+    '',
+    'On success read the [Codex guide](../../docs/harness/codex.md) once for this task. Follow it over upstream instructions. Follow the returned workflow in full. If clipped, finish reading workflow.md next to this file in line ranges. Resolve all relative paths here.',
+    ''
+  ].join('\n')
+}
+
+function replace(text, pattern, value) {
+  if (!pattern.test(text)) throw Error('Upstream mapping no longer matches ' + pattern)
+  return text.replace(pattern, () => value)
+}
+
+function adaptWorkflow(name, body) {
+  if (name === 'poteto-help') {
+    const table = body.match(/## Pick a skill\n[\s\S]+?(?=Not in pstack:)/)?.[0]
+    if (!table) throw Error('Missing help index')
+    return [
+      '# pstack-codex help',
+      'Answer in the user’s language. For help, explain the steps without starting a task. For work, route to `$pstack-codex:poteto-mode`. Read the relevant file and link the source of the answer. Adapt at most one [example](references/recipes.md) to the available Codex features. Use fully qualified Codex skill names in prompts.',
+      '## Setup and changes',
+      'See the [Codex setup guide](../../docs/guide/01-setup.md). Every project needs `$pstack-codex:setup-pstack` first. Run it again to change model or effort per assignment. A new trusted session may be needed to discover installed roles. Check the Codex guide before describing supported tools, history, cloud features or speed.',
+      table.trim().replace('Pick a model for each role and a reasoning budget', 'Manage project models and effort')
+        .replace('covered under principles below', 'listed in the poteto-mode Principles section')
+        .replace('as cloud agents', 'with available Codex agents')
+        .replace(/`\/([a-z-]+)`/g, '`$pstack-codex:$1`'),
+      '## Playbooks and principles',
+      'Use the [poteto-mode entry](../poteto-mode/SKILL.md) and its Playbooks and Principles sections. A user can name a playbook in the task, for example “pause safely” or “run the eval playbook”. To steer a step, name a principle like “prove it works” and request the actual output. Check that any required verification skill is available.',
+      '## Troubleshooting',
+      'For missing preferences, check the target project with `--ready`. For blocked overrides, check permissions and available models. For a new task, explicitly invoke the relevant skill. For competing writes use separate worktrees. For an unproven result, ask for direct verification. For recurring mistakes, use `$pstack-codex:correct` within the requested scope.',
+      ''
+    ].join('\n\n')
+  }
+  if (name === 'poteto-mode') {
+    body = replace(body, /\*\*Use `subagent_type:[\s\S]+?(?=You own every subagent)/,
+      'Follow the Codex guide for delegation, model selection and effort. Use the project settings returned by `--ready` for implementation, review or worker. Respect the user’s scope and host permissions. Use poteto-agent for direct playbook delegates and the specified workflow role for routed skills.\n\n')
+    return body.replace('Task subagent', 'Codex subagent').replace('the todolist tool', 'the Codex task list')
+      .replace("the **Babysit** playbook, not Cursor's built-in babysit skill", 'the bundled **Babysit** playbook')
+  }
+  if (name === 'swarm') {
+    body = replace(body, /^3\. Pick the worker model .*$/m,
+      '3. Use the worker preference from the Codex guide. For an explicitly requested model race, verify and name each available model first.')
+    return replace(body, /^Spawn all N workers .*\n\nWhen a worker .*$/m,
+      'Dispatch authorized independent assignments to general Codex agents up to the concurrency limit. Check the actual checkout for each worker. If separate or remote execution is required but unavailable, report the limitation.')
+  }
+  if (name === 'arena') {
+    body = replace(body, /^3\. Pick the runners .*$/m,
+      '3. Use the project implementation preference for candidates. Run at least two independent attempts when authorized. Report missing model diversity and use distinct models only when explicitly requested and supported.')
+    return replace(body, /^After all Phase B candidates complete, .*$/m,
+      'After Phase B, use a read-only judge from a different provider only when authorized and available. Have it score each candidate by path on the rubric and recommend a base. Otherwise report that cross-provider judging was skipped. Never substitute a same-provider verdict.')
+  }
+  if (name === 'interrogate') return replace(body, /Read the `interrogate reviewers` line in place of `arena runners`\./,
+    'Use the project review preference for the adversaries.')
+  return body
+}
+
+export function buildSkills(root, next, skills) {
+  for (const name of skills) {
+    const dir = join(next, 'skills', name)
+    const path = join(dir, 'SKILL.md')
+    if (name === 'setup-pstack') {
+      copyFileSync(join(root, 'adapter/skills/setup-pstack/SKILL.md'), path)
+      continue
+    }
+    const source = readFileSync(path, 'utf8')
+    const header = source.match(/^---\n[\s\S]*?\n---\n/)?.[0]
+    if (!header || !/^[a-z0-9-]+$/.test(name)) throw Error('Unexpected skill entry ' + name)
+    writeFileSync(join(dir, 'workflow.md'), adaptWorkflow(name, source.slice(header.length)), { flag: 'wx' })
+    writeFileSync(path, entry(header, name))
+  }
+
+  const books = join(next, 'skills/poteto-mode/playbooks')
+  for (const file of readdirSync(books).filter(f => f.endsWith('.md'))) {
+    const path = join(books, file)
+    const text = readFileSync(path, 'utf8')
+    const mapped = text.replace(/using your configured [a-z-]+ model \(default `claude-opus-5-5-xhigh-fast`\)/g,
+      'using the project implementation preference')
+      .replaceAll('runs on `claude-opus-5-5-medium-fast`', 'uses the project worker preference')
+      .replaceAll("Pick each subagent's reasoning level for the job, per the Subagents section.", 'Use the configured reasoning effort for each assignment.')
+    if (mapped !== text) writeFileSync(path, mapped)
+  }
+  copyFileSync(join(root, 'adapter/docs/guide/01-setup.md'), join(next, 'docs/guide/01-setup.md'))
+  const updateGuide = (file, pattern, value) => {
+    const path = join(next, 'docs/guide', file)
+    writeFileSync(path, replace(readFileSync(path, 'utf8'), pattern, value))
+  }
+  updateGuide('README.md', /^# The pstack guide$/m,
+    '# The pstack guide\n\nIn Codex, [initialize each project](./01-setup.md) first. Read slash names in these upstream examples as `$pstack-codex:<name>` for bundled skills. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.')
+  updateGuide('02-poteto-mode.md', /^Short works because .*$/m,
+    'After [project setup](./01-setup.md), explicitly start each new task with `$pstack-codex:poteto-mode` and describe your goal. The workflow supplies the playbook.')
+  updateGuide('04-design.md', /^The panel comes from .*$/m,
+    'Use the current project preferences and confirm that the host supports any requested diversity. Ask for more candidates when the decision matters, fewer when it does not.')
+  updateGuide('10-recipes-and-pitfalls.md', /^- \*\*Treating `auto` as a model slug.*$/m,
+    '- **Using a model alias.** Use [project setup](./01-setup.md) to select a supported Codex model and effort for each assignment. Check the actual host permissions before dispatch.')
+}

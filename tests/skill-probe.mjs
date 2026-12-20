@@ -1,4 +1,4 @@
-// 仅用本机模拟端点。调查路径由测试指定，Codex 实际执行只读命令。
+// 仅用本机模拟端点。调查路径由测试指定，Codex 实际执行命令。
 import assert from 'node:assert/strict'
 import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -12,7 +12,8 @@ function guidePath(entry) {
 }
 
 function investigation(entry) {
-  return [guidePath(entry), 'playbooks/investigation.md', '../why/SKILL.md', '../unslop/SKILL.md']
+  return ['workflow.md', guidePath(entry), 'playbooks/investigation.md',
+    '../why/SKILL.md', '../why/workflow.md', '../unslop/SKILL.md', '../unslop/workflow.md']
 }
 
 // 按完整行分段，避免某些客户端对单次工具回传的长度限制。
@@ -97,20 +98,25 @@ export async function openProbe(codexHome) {
     close() { server.close(); server.closeAllConnections() },
     async exercise(skills, request, nextMessage, cwd, reference, answer) {
       let callId = 10
-      async function run(dir, route) {
+      async function run(dir, route, project = cwd) {
         const skill = skills.find(s => s.name.endsWith(':' + dir))
         assert.ok(skill, dir)
         const source = readFileSync(skill.path, 'utf8')
         const paths = route ? route(source) : []
         samples.length = 0
         const workdir = dirname(skill.path)
-        const reads = paths.flatMap(path => segments(workdir, path))
+        const reads = paths.flatMap(path => {
+          if (!path.endsWith('workflow.md')) return segments(workdir, path)
+          const name = path === 'workflow.md' ? dir : path.split('/')[1]
+          const root = "'" + project.replaceAll("'", "'\\''") + "'"
+          return [{ path, cmd: 'node ../../scripts/project-preferences.mjs --project ' + root + ' --open ' + name }]
+        })
         calls = reads.map(({ cmd }, index) => ({
           type: 'function_call', id: 'fc_' + index, name: 'exec_command', call_id: 'read_' + (index + 1),
           arguments: JSON.stringify({ cmd, workdir, login: false })
         }))
         const { thread, sandbox } = await request(callId++, 'thread/start', {
-          cwd, modelProvider: 'local_probe', model: 'gpt-5.4',
+          cwd: project, modelProvider: 'local_probe', model: 'gpt-5.4',
           ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never'
         })
         assert.equal(thread.modelProvider, 'local_probe')
@@ -153,17 +159,14 @@ export async function openProbe(codexHome) {
         for (const path of paths) verifyRead(workdir, path, bodies.get(path))
       }
       for (const dir of ['poteto-mode', 'poteto-help', 'statechart']) await run(dir)
-      await run('setup-pstack', reference ? undefined : source => {
-        assert.match(source, /only the setup-pstack section/)
-        return [guidePath(source)]
-      })
+      await run('setup-pstack')
       if (reference) return
-      await run('poteto-mode', investigation)
       // 用同一个隔离的 App Server 验证各工作流，各场景自行开启新线程。
       const checks = readdirSync(new URL('.', import.meta.url)).filter(f => /^\d+-app-check\.mjs$/.test(f))
       for (const file of checks.sort()) {
         const { probeWorkflow } = await import('./' + file)
         await probeWorkflow({ request, nextMessage, answer, cwd, samples, skills,
+          investigate: project => run('poteto-mode', investigation, project),
           script(items) { samples.length = 0; calls = items }
         })
       }

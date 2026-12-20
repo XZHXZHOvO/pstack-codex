@@ -7,20 +7,16 @@ Read this entire guide. If tool output is clipped, read consecutive line ranges 
 Resolve the package root from this file (`../../`) or the active `skills/<name>/SKILL.md` (`../../`). Stay in that copy, even if another pstack is installed. The user's project and the package root are different locations.
 
 - A Playbook lives at `skills/poteto-mode/playbooks/<kebab-case-title>.md`. Read the one matched by the entry's Playbooks section.
-- For a routed skill, including `/name` or a named principle, read `skills/<name>/SKILL.md` in full when needed. Follow its instructions in the same task. Use the current host's skill reader if available, otherwise use `exec_command` to read the resolved file. Check for truncated output and continue until complete. A read alone starts no child task.
+- For a routed skill, including `/name` or a named principle, read `skills/<name>/SKILL.md` in full when needed. Run its project check and follow the returned instructions in the same task. Use the current host's skill reader if available, otherwise use `exec_command` to read the resolved file. Check for truncated output and continue until complete. A read alone starts no child task.
 - Follow the selected Playbook's routing conditions. If a referenced file is missing, report the missing path. Never substitute a different plugin version.
 
-## setup-pstack
+Some upstream examples still refer to `.cursor/`, `agent-transcripts/`, `create-skill`, `/loop` and cloud agents. These are not Codex defaults. Do not use them as configuration targets, guess equivalent paths or claim access to history, scheduled runs or remote workers. Use only verified, authorized capabilities. If an equivalent is unavailable, explain which step cannot run and continue independent work.
 
-Guide the user in their language when they invoke `$pstack-codex:setup-pstack`. Follow the linked sections below. Leave global settings and Cursor rules alone. During ordinary tasks, skip this wizard.
+## Project initialization
 
-1. **Inspect without writing.** Resolve the target repository root. Run the [preferences preview](#project-preferences) with `--plan`. Check `spawn_agent` and `list_agent_models` where available. Stop on invalid files. Treat unavailable or unverified combinations as such. Never silently substitute another model.
-2. **Explain the choice.** Show the project and a small table of current settings. Explain implementation (writing or fixing code), review (independent checks) and worker (other tasks such as collecting examples). Each starts at GPT-6.3 Astra with `xhigh`. A different model changes who does the work. Lowering effort asks the same model to spend less reasoning. Explain that these preferences affect delegated tasks, subject to host permissions. Users never have to supply paths, model IDs or JSON when the project and options are known.
-3. **Ask before writing.** Follow [User questions](#user-questions). Offer to keep the displayed settings, lower review or worker settings, or customize any assignment. A first run can accept all defaults in one reply. On later runs start from saved choices. Offer only supported combinations. For example, suggest keeping implementation unchanged and trying `high` for the selected assignment, or show available lighter models. Ask only for missing decisions. Show the resulting table and intended file changes before applying them. Reuse explicit selections and save requests. A preview, cancellation or unanswered question writes nothing.
-4. **Apply the chosen scope.** For project initialization explain that two project roles will be installed. Run `node "<package>/scripts/install-agents.mjs" --project "<absolute-project-root>"` only for initialization or requested role installation. Skip it for preference edits alone. Never replace a conflicting role. On conflict stop and report partial results. Keep defaults without creating a preferences file. For confirmed changes only, use [project preferences](#project-preferences) with the preview revision. Never reset unrelated settings.
-5. **Verify and finish.** Re-read the plan, compare with the selection and show the resulting table. Report installed, updated, unchanged and conflicting paths, SHA-256 receipts and any rollback data. Confirm role registration only in a fresh trusted session. Explain how to change a single setting later, for example “Run setup-pstack and lower only review to high.” Stop after the report.
+Every workflow except [setup-pstack](../../skills/setup-pstack/SKILL.md) requires successful setup in this project. The entry checks it with `--open`. Never start from an unverified workflow file, defaults, a user directory or another project's settings. Stop and direct the user to `$pstack-codex:setup-pstack` if a check fails. A worker reports this to its parent. Never initialize as a side effect of a task.
 
-For requested undo, use the preference rollback below for updates. Remove only files marked Installed by that run after verifying the original paths, absence of links and matching hashes. Keep edited, preexisting and unrelated files.
+Once the entry has succeeded, resolve references to sections of that skill (such as the Principles index) in its returned workflow. On a project change, start from the entry again for the new root. The standalone setup skill handles preview, questions, confirmation, installation and rollback.
 
 ## Delegation
 
@@ -34,7 +30,7 @@ Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is 
 | `readonly` | Use available read-only controls and explicitly limit scope. A brief alone does not enforce a sandbox. |
 | `run_in_background: true` | Use `spawn_agent` without the Cursor flag. Continue independent work. Use `wait_agent` only for a missing result that blocks progress. |
 | `environment`, `cloud_base_branch` | Omit unsupported fields. Check the actual workspace and branch. Never assume a separate checkout or a cloud machine. Assign disjoint writes. |
-| Cursor model slugs, `pstack-models.mdc` | Use [project preferences](#project-preferences) for Codex models and effort. Ignore Cursor slugs, budget shifts and per-task effort adjustments. Report unavailable model diversity. |
+| Upstream model rules | Use [project preferences](#project-preferences) for Codex models and effort. Ignore Cursor slugs, budget shifts and per-task effort adjustments. Report unavailable model diversity. |
 
 ### Choose a role
 
@@ -42,7 +38,7 @@ Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is 
 - `no-comments` → `comment-sicko`. Limit edits to comments within the stated scope. Never change application logic. Report files, deletion count, `MUST KILL` flags and skips.
 - `generalPurpose`, including `swarm`, `how` and `interrogate` → use a general Agent. Omit `agent_type`. Respect any more specific workflow role.
 
-For a custom role, pass `agent_type` only when both the parameter and the intended project role are available. If setup was skipped, the role is missing or conflicted, or the parameter is absent, use a general Agent without `agent_type`. If the host explicitly rejects the role before creating a child, retry once without it. Never duplicate a possibly live task.
+For a custom role, pass `agent_type` only when both the parameter and the intended project role are available. After successful setup, if the role is unavailable or the parameter is absent, use a general Agent without `agent_type`. If the host explicitly rejects the role before creating a child, retry once without it. Never duplicate a possibly live task.
 
 **Fallback brief.** Give the general Agent the absolute path to `templates/agents/<role>.toml` inside this package. Require it to read and follow the role's `developer_instructions` after reading the worker rules. Include the role's duties, boundaries and required output explicitly. If it cannot access the file, supply the instructions yourself. Distinguish native roles, delegated roles by brief, and ordinary general tasks in the report.
 
@@ -54,7 +50,7 @@ Start `message` with this exact line, replacing the placeholder with the absolut
 Read <package>/skills/poteto-mode/worker.md before anything else.
 ```
 
-Then state the goal, role, relevant decisions, absolute paths, allowed files, forbidden changes, verification method and expected evidence. For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and this guide and require both to be read before work.
+Then state the goal, role, relevant decisions, absolute paths, allowed files, forbidden changes, verification method and expected evidence. For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and this guide and require the child to follow the entry, including its project check, and read the returned workflow and guide before work.
 
 ### Collect background results
 
@@ -73,7 +69,7 @@ Use the target returned by `spawn_agent` (for example `/root/review`). Check the
 
 ### Hand off a new task
 
-Follow [Fresh subagents by default](../../skills/poteto-mode/SKILL.md#subagents). For a fix round, follow-up, retry or next queue item, call `spawn_agent` with a fresh task name. Include the original brief, every later directive, the prior agent's report and its branch. Identify which instructions supersede earlier ones.
+Follow [Fresh subagents by default](../../skills/poteto-mode/workflow.md#subagents). For a fix round, follow-up, retry or next queue item, call `spawn_agent` with a fresh task name. Include the original brief, every later directive, the prior agent's report and its branch. Identify which instructions supersede earlier ones.
 
 Use `followup_task` on the previous target only when the work needs state held by that child **and** moving that state would be costly. Examples include its checkout, uncommitted changes or a process it still runs. If the report and branch suffice, start fresh. When resuming, state the applicable constraints and the next action explicitly.
 

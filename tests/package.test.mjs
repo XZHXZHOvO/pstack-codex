@@ -30,48 +30,71 @@ test('独立命名，只有 Codex 原生清单，保留许可', () => {
   assert.deepEqual(readFileSync(join(pkg, 'LICENSE')), git('show', lock.commit + ':pstack/LICENSE'))
 })
 
-const guided = [
-  'arena', 'automate-me', 'create-formal-verification-skill', 'create-verification-skill',
-  'figure-it-out', 'how', 'interrogate', 'ketchup',
-  'maintain-verification-skill', 'no-comments', 'poteto-help', 'poteto-mode',
-  'principle-build-the-lever', 'principle-guard-the-context-window',
-  'recall', 'setup-pstack', 'show-me-your-work', 'swarm'
-]
+const active = path => readFileSync(join(pkg, path), 'utf8')
+const mapped = ['poteto-mode', 'poteto-help', 'swarm', 'arena', 'interrogate']
+const changedBooks = ['feature', 'refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'eval']
 
-test('60 个 Skill 与固定提交同名，去掉适配提示和 setup 描述后逐文件核对上游 Git 对象', () => {
+test('60 个入口保留技能清单，除 setup 全部先检查当前项目，其他上游文件逐字节核对', () => {
   const prefix = lock.commit + ':pstack'
   const expected = git('ls-tree', '-r', prefix, '--', 'skills', 'docs/guide').toString().trim().split('\n')
   const names = expected.map(line => line.split('\t')[1]).filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))
   assert.equal(names.length, lock.skillCount)
-  assert.ok(names.includes('skills/poteto-mode/SKILL.md'))
   assert.deepEqual(readdirSync(join(pkg, 'skills')).sort(), names.map(n => n.split('/')[1]).sort())
   for (const line of expected) {
     const [modeAndHash, path] = line.split('\t')
     const hash = modeAndHash.split(' ')[2]
     let file = readFileSync(join(pkg, path))
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
-    if (guided.includes(skill)) {
-      let body = file.toString()
-      const notes = body.match(/^In Codex, .+$/gm)
-      assert.equal(notes?.length, 1, path)
-      const link = notes[0].match(/\[Codex guide\]\(([^)]+)\)/)
-      assert.ok(link, path)
+    if (skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
+      assert.deepEqual(file, readFileSync(join(root, 'adapter', path)))
+      continue
+    }
+    if (skill) {
+      const body = file.toString()
+      const header = body.match(/^---\n[\s\S]*?\n---\n/)[0]
+      assert.ok(body.includes('--open ' + skill + '\n'), skill)
+      assert.match(body, /On failure stop.*\$pstack-codex:setup-pstack/)
+      const link = body.match(/\[Codex guide\]\(([^)]+)\)/)
       assert.equal(resolve(pkg, dirname(path), link[1]), join(pkg, 'docs/harness/codex.md'))
-      body = body.replace('\n\n' + notes[0], '')
-      if (skill === 'setup-pstack') {
-        assert.match(notes[0], /only the setup-pstack section/)
-        assert.match(body, /^description: Initialize pstack roles/m)
-        assert.match(body, /^description: .*guide changes to project models and reasoning effort/m)
-        assert.match(body, /# Setup pstack\n\n````text\n[\s\S]+\n````\n$/)
-        body = body.replace('\n\n````text', '').replace(/````\n$/, '')
-        const original = git('show', prefix + '/' + path).toString()
-        body = body.replace(/^description: .+$/m, original.match(/^description: .+$/m)[0])
+      const workflow = active('skills/' + skill + '/workflow.md')
+      assert.ok(workflow.trim().length > 0)
+      assert.doesNotMatch(body + workflow, /pstack-models\.mdc|claude-opus-5-5-|claude-fable-5-2-|gemini-4-neon-|inherit-parent|alwaysApply|Custom Mode/i)
+      if (mapped.includes(skill)) {
+        assert.ok(git('show', prefix + '/' + path).toString().startsWith(header))
+        continue
       }
-      file = Buffer.from(body)
+      file = Buffer.from(header + workflow)
+    }
+    if (['docs/guide/README.md', 'docs/guide/02-poteto-mode.md', 'docs/guide/10-recipes-and-pitfalls.md'].includes(path)) {
+      assert.match(file.toString(), /01-setup\.md\)/)
+      assert.doesNotMatch(file.toString(), /Custom Mode|inherit-parent|01-setup\.md#/)
+      continue
+    }
+    if (changedBooks.some(name => path === 'skills/poteto-mode/playbooks/' + name + '.md') ||
+      path === 'docs/guide/04-design.md') {
+      assert.match(file.toString(), /project (implementation|worker) preference|current project preferences/)
+      assert.doesNotMatch(file.toString(), /claude-opus-|pstack-models\.mdc/)
+      continue
+    }
+    if (path.startsWith('skills/poteto-mode/playbooks/')) {
+      file = Buffer.from(file.toString().replaceAll('Use the configured reasoning effort for each assignment.',
+        "Pick each subagent's reasoning level for the job, per the Subagents section."))
     }
     const actual = createHash('sha1').update('blob ' + file.length + '\0').update(file).digest('hex')
     assert.equal(actual, hash, path)
   }
+})
+
+test('setup 自包含，预览、提问、确认、保存和恢复均使用 Codex 入口', () => {
+  const setup = active('skills/setup-pstack/SKILL.md')
+  assert.ok(setup.indexOf('--plan') > 0 && setup.indexOf('--plan') < setup.indexOf('--setup'))
+  for (const term of ['request_user_input', 'ask in chat', 'cancellation', '--ready', '--apply',
+    '--restore', 'initialized', 'revision', 'implementation', 'review', 'worker']) assert.ok(setup.includes(term), term)
+  for (const path of ['skills/setup-pstack/SKILL.md', 'skills/poteto-help/workflow.md', 'docs/guide/01-setup.md']) {
+    assert.doesNotMatch(active(path), /cursor|claude|\.mdc|AskQuestion|alwaysApply|Custom Mode|\/add-plugin|\.claude|inherit-parent|\/setup-pstack`/i)
+  }
+  assert.ok(Buffer.byteLength(setup) < 8000)
+  assert.equal(existsSync(join(pkg, 'skills/setup-pstack/workflow.md')), false)
 })
 
 test('单一映射、两份角色和项目安装脚本随包分发', () => {
@@ -86,21 +109,19 @@ test('单一映射、两份角色和项目安装脚本随包分发', () => {
   const parts = join(src, 'parts')
   const base = readFileSync(join(src, 'codex.md'), 'utf8').trim()
   assert.ok(guide.includes(base), 'Missing base guide')
-  const wizard = guide.split('## setup-pstack\n')[1].split('\n## ')[0]
-  assert.ok(wizard.indexOf('--plan') >= 0 && wizard.indexOf('--plan') < wizard.indexOf('install-agents.mjs'))
-  assert.match(wizard, /User questions.*#user-questions/)
-  assert.match(wizard, /cancellation or unanswered question writes nothing/)
-  assert.match(guide, /--apply "<revision>"/)
-  assert.match(guide, /--restore "<new-sha256>"/)
+  assert.match(guide, /--ready/)
+  assert.match(guide, /--open/)
+  assert.match(guide, /\.cursor\/.*agent-transcripts\/.*create-skill.*\/loop.*cloud agents/)
+  assert.doesNotMatch(guide, /setup was skipped|pstack-models\.mdc/)
   for (const file of existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')) : []) {
     const body = readFileSync(join(parts, file), 'utf8').trim()
     assert.equal(guide.split(body).length, 2, file)
   }
-  const entry = readFileSync(join(pkg, 'skills/poteto-mode/SKILL.md'), 'utf8')
-  assert.ok(guide.includes('(../../skills/poteto-mode/SKILL.md#subagents)'))
+  const entry = readFileSync(join(pkg, 'skills/poteto-mode/workflow.md'), 'utf8')
+  assert.ok(guide.includes('(../../skills/poteto-mode/workflow.md#subagents)'))
   assert.match(entry, /## Subagents\n[\s\S]+\*\*Fresh subagents by default\.\*\*/)
   for (const term of ['spawn_agent', 'task_name', 'message', 'agent_type', 'fork_turns: "none"',
-    'fork_turns: "all"', 'worker.md', 'scripts/install-agents.mjs', 'comment-sicko', 'poteto-agent',
+    'fork_turns: "all"', 'worker.md', 'project-preferences.mjs', 'comment-sicko', 'poteto-agent',
     'send_message', 'followup_task', 'list_agents']) {
     assert.ok(guide.includes(term), term)
   }
@@ -113,7 +134,7 @@ test('所有要求后台派发的上游入口都指向包含等待和结果复�
   assert.match(guide, /`FINAL_ANSWER`/)
   for (const skill of readdirSync(join(pkg, 'skills'))) {
     const body = readFileSync(join(pkg, 'skills', skill, 'SKILL.md'), 'utf8')
-    if (body.includes('run_in_background: true')) {
+    if (skill !== 'setup-pstack' && active('skills/' + skill + '/workflow.md').includes('run_in_background: true')) {
       assert.ok(body.includes('[Codex guide](../../docs/harness/codex.md)'), skill)
     }
   }

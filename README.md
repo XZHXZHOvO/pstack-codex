@@ -17,7 +17,7 @@ codex plugin marketplace add "$PWD"
 codex plugin add pstack-codex@pstack-local
 ```
 
-在新的 Codex 会话中用 `$pstack-codex:poteto-mode` 开始任务。需要安装项目角色或调整子任务配置时，在目标项目运行 `$pstack-codex:setup-pstack`。上游许可证见 [LICENSE](LICENSE)。
+**每个项目首次使用前，先在目标项目运行 `$pstack-codex:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack-codex:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
 
 ## 第一次设置
 
@@ -31,16 +31,18 @@ codex plugin add pstack-codex@pstack-local
 
 服务等级跟随 Codex 当前设置。插件只配置模型和推理强度，不切换速度。旧偏好里的 `service_tier` 会保留，派发时忽略。
 
-想调整时再次运行同一个 Skill。例如“只把评审的推理强度降到 high，模型不变”或“杂任务改用可用的轻量模型，先让我看看选项”。它会先展示变更。确认前不写文件。保留默认值无需创建偏好文件，已有设置按字段覆盖默认值。
+在[引导](adapter/skills/setup-pstack/SKILL.md)里确认之前，预览和取消都不会写文件。确认后安装两个项目角色，并在项目的 `.codex/pstack.json` 中记录 `initialized: true`。全部接受默认值也会建立这份记录。旧版项目保留已有选择，首次升级需重新确认一次。没有用户级偏好文件。
+
+即使可以写工作区，Codex 仍可能保护 `.codex/`。宿主可能另行要求授权写入。拒绝授权或安装失败时停止，按回执核对已写入的文件。完成设置后，想调整时再次运行同一个 Skill。例如“只把评审的推理强度降到 high，模型不变”。它会先展示变更，确认后只更新选中的字段。
 
 这些默认值用于 pstack-codex 派发的子任务。主会话和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
 
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
-2. 显式入口为 `$pstack-codex:poteto-mode`。构建时把[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)合并为 `docs/harness/codex.md`。18 个入口共用这份说明。Agent 读取说明，按照当前工具支持的参数派发子任务。没有后台程序拦截 `Task`。
+2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行 [项目检查](adapter/scripts/project-preferences.mjs) 的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 按合并后的[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)解释工作流。此约束依靠入口和脚本执行，Codex 不会拦截直接读取本地 Markdown 的行为。
 3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
-4. 角色缺失或 `spawn_agent` 没有 `agent_type` 时，主 Agent 直接用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
+4. 完成项目设置后，若当前会话还看不到角色，或 `spawn_agent` 没有 `agent_type`，主 Agent 可在授权范围内用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
 
 默认显式传 `fork_turns: "none"`。只有任务依赖大量难以准确转述的历史决定时才用 `"all"`。这两个选项控制对话历史。分配并行写入范围时应单独核对工作目录。
 
@@ -72,7 +74,9 @@ node "$prefs" --project "$project" --plan '{"version":1,"roles":{"review":{"reas
 
 `implementation`、`review` 和 `worker` 分别用于实现、评审和其他委派。主 Agent 读取偏好并按当前权限和工具参数决策。文件只保存建议，不能授权换模型、购买服务或绕过限制。模型选择与项目角色注册相互独立。
 
-确认后，主 Agent 用 `--apply <revision> <patch>` 按预览版本合并改动。版本不符时停止。原有的 `--init` 仍只负责首次创建。保留每次输出的路径和 SHA-256。撤销一次更新时，用 `--restore <更新后的SHA-256> <Previous中的JSON>` 恢复先前的配置值。撤销首次安装时，只移除本次标记为 `Installed` 且确认路径无链接、内容哈希仍匹配的文件。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
+确认后，主 Agent 用 `--setup <revision> <patch>` 安装角色并记录完成状态，随后用 `--ready` 核对三类设置。首次创建时版本为 `missing`。保留展示值的补丁为 `{"version":1,"roles":{}}`。后续修改偏好用 `--apply <revision> <patch>`，无需重新安装角色。版本不符时停止。单独安装角色、旧的 `--init` 或仅写入偏好都无法完成初始化。
+
+保留每次输出的路径和 SHA-256。撤销一次更新时，用 `--restore <更新后的SHA-256> <Previous中的JSON>` 恢复先前的配置值。撤销首次安装时，只移除本次标记为 `Installed` 且确认路径无链接、内容哈希仍匹配的文件。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
 
 ## P1 复核顺序
 
@@ -82,7 +86,7 @@ node "$prefs" --project "$project" --plan '{"version":1,"roles":{"review":{"reas
 | 12 推理强度 | 对照请求和子线程里的生效值，检查不支持的等级 | `tests/12-effort-probe.mjs` |
 | 13 服务等级 | 两版均缺少子任务独立设置字段，单测父级请求值的继承 | `tests/13-tier-probe.mjs` |
 | 14 规则范围 | 个人、项目、子目录、同级覆盖文件和另一仓库的隔离 | `tests/rules-probe.mjs` |
-| 15 项目设置 | 保存、再次读取、明确授权后的派发、冲突及撤销保护 | `tests/15-setup-probe.mjs` 和单元测试 |
+| 15 项目设置 | 未初始化拦截、预览、取消、拒绝写入、重新授权、再次读取、派发及撤销保护 | `scripts/check.mjs`、`tests/15-setup-probe.mjs` 和单元测试 |
 | 16 用户交互 | 默认模式文字提问、计划模式工具、部分回答和改选 | `scripts/check.mjs` |
 | 17 任务跟踪 | 22 个 Playbook 和 3 个分阶段 Skill。缺少原生工具时保留文字清单，另测模拟宿主的两次更新 | `scripts/check.mjs` 和单元测试 |
 | 18 只读权限 | 临时项目的父子线程均能读取，追加与新建均应被拒绝 | `tests/18-readonly-probe.mjs` |
@@ -116,25 +120,26 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 ## 结果怎么看
 
-- [包完整性](tests/package.test.mjs) 验证来源、许可、打包文件及相对路径，去除适配指引和 setup 的说明性改动后逐文件核对上游 Git 对象。[安装测试](tests/install-agents.test.mjs) 覆盖重复运行、补装、冲突、用户配置目录和符号链接。
+- [包完整性](tests/package.test.mjs) 验证来源、许可、打包文件、相对路径和向导中的旧指令。适配过的内容核对目标行为，其他文件逐项核对上游 Git 对象。[安装测试](tests/install-agents.test.mjs) 覆盖重复运行、补装、冲突、用户配置目录和符号链接。
+- [项目检查](tests/project-preferences.test.mjs) 逐个运行 59 个工作流的 `--open`，核对初始化前后返回的内容和项目隔离。[引导测试](tests/15-app-check.mjs) 在 Plan 模式使用结构化问题取消，在默认模式用文字改选。App Server 实际发出写入请求，测试先拒绝，用户模拟回复后再次授权。每版日志中预期出现一次 `rejected by user`。
 - [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 显式选择长 Skill，再用独立只读会话验证 `poteto-mode`、`codex.md`、`investigation.md`、`why`、`unslop` 这条路径。较长说明按完整行分段读取，合并回传后与安装缓存和生成包逐字节核对。
 - [派发探针](tests/dispatch-probe.mjs) 在临时环境启用 `multi_agent_v2`，使用两个受信任的 Git 项目，只有一个运行安装器。每版 CLI 测 2 个角色 × 2 种安装状态 × 2 种历史策略。核对真实子线程、`agent_role`、开发者指令、任务简报、随机标记、工作目录和父任务收到的结果。
 - 同一探针还会在任务运行中把读取范围从两个文件缩小到一个，核对实际命令和返回的随机值。后续任务默认在独立新线程接收交接材料。另设对照，确认消息会在已完成的线程排队，`followup_task` 可以唤醒它。这个对照只验证工具能力。
 - 后台运行测试要求子线程先读完 `worker.md`，主线程随后读完自己的随机值，子线程才能继续读另一个文件并回报。主线程再读源文件复核。一组等报告，另一组继续执行普通命令并故意让子线程报错。日志显示实际是否调用了 `wait_agent`，以及复核接受或拒绝了哪份报告。
 - 探针用本机回环端点编排模型响应。工具调用和角色注入由 Codex 执行，脚本指定调用顺序。真实 Agent 的抽样另记在迁移日志中。一次调查和一次注释清理无法覆盖全部工作流。
 
-### 长 Skill 传入字节数
+### 入口传入字节数
 
-两版实测结果一致。各列为传入字节数 / 对应源文件字节数。适配说明会影响源文件大小。
+两版实测结果一致。各列为传入字节数 / 对应入口文件字节数。Codex 包的 setup 自包含，其余入口通过项目检查后另行读取正文。
 
 | Skill | 上游 Claude Code 生成包 | pstack-codex |
 | --- | --- | --- |
-| poteto-mode | 8000 / 11426 | 11381 / 11381 |
-| poteto-help | 8000 / 16148 | 16103 / 16103 |
-| setup-pstack | 8000 / 8939 | 8814 / 8814 |
-| statechart | 8000 / 13297 | 13297 / 13297 |
+| poteto-mode | 8000 / 11426 | 1073 / 1073 |
+| poteto-help | 8000 / 16148 | 999 / 999 |
+| setup-pstack | 8000 / 8939 | 4669 / 4669 |
+| statechart | 8000 / 13297 | 1092 / 1092 |
 
-升级客户端或上游后重跑，特别留意 `poteto-mode` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
+升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 
 ## 验证范围
 

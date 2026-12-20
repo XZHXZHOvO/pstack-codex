@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { enterConfig, installLocal, readLocal, updateLocal } from './project-files.mjs'
 
@@ -14,7 +17,7 @@ function allowed(obj, names) {
     Object.keys(obj).every(key => names.includes(key))
 }
 
-function parse(text, source) {
+function parse(text, source, stored = false) {
   const invalid = () => Error('Invalid ' + source + ': expected version 1 and role preferences with identifier values')
   let value
   try {
@@ -22,7 +25,9 @@ function parse(text, source) {
   } catch {
     throw invalid()
   }
-  if (!allowed(value, ['version', 'roles']) || value.version !== 1 || !allowed(value.roles, roles)) throw invalid()
+  const keys = stored ? ['version', 'roles', 'initialized'] : ['version', 'roles']
+  if (!allowed(value, keys) || value.version !== 1 || !allowed(value.roles, roles) ||
+    ('initialized' in value && value.initialized !== true)) throw invalid()
   for (const role of Object.values(value.roles)) {
     if (!allowed(role, storedFields) ||
       Object.values(role).some(v => typeof v !== 'string' || !identifier.test(v))) throw invalid()
@@ -39,36 +44,54 @@ function merge(current, patch) {
 }
 
 function run(flag, project, mode, ...args) {
-  const write = mode === '--apply' || mode === '--restore'
+  const write = ['--setup', '--apply', '--restore'].includes(mode)
+  const open = mode === '--open'
   const valid = mode === undefined || (mode === '--plan' && args.length <= 1) ||
+    (mode === '--ready' && args.length === 0) ||
+    (open && args.length === 1 && /^[a-z0-9][a-z0-9-]*$/.test(args[0])) ||
     (mode === '--init' && args.length === 1) || (write && args.length === 2 &&
-      (/^[a-f0-9]{64}$/.test(args[0]) || (mode === '--apply' && args[0] === 'missing')))
+      (/^[a-f0-9]{64}$/.test(args[0]) || (mode !== '--restore' && args[0] === 'missing')))
   if (flag !== '--project' || !project || !valid) {
     throw Error('Usage: node scripts/project-preferences.mjs --project <absolute-project-directory> ' +
-      '[--plan [<patch>] | --apply <revision> <patch> | --restore <revision> <json> | --init <json>]')
+      '[--ready | --open <skill> | --plan [<patch>] | --setup <revision> <patch> | ' +
+      '--apply <revision> <patch> | --restore <revision> <json> | --init <json>]')
   }
-  const input = args.length ? parse(args.at(-1), mode) : { version: 1, roles: {} }
+  const input = args.length && !open ? parse(args.at(-1), mode, mode === '--restore') : { version: 1, roles: {} }
   if (mode !== '--restore' && Object.values(input.roles).some(role => 'service_tier' in role)) {
     throw Error('Invalid service_tier preference: Codex controls the service tier.')
   }
-  const create = mode === '--init' || (mode === '--apply' && args[0] === 'missing')
+  const create = mode === '--init' || (write && args[0] === 'missing')
   const bytes = enterConfig(project, { create }) && readLocal(file)
-  const current = bytes ? parse(bytes, resolve(file)) : { version: 1, roles: {} }
+  const current = bytes ? parse(bytes, resolve(file), true) : { version: 1, roles: {} }
   if (!mode) return console.log(JSON.stringify(current))
+  const initialized = current.initialized === true
+  if (!initialized && (open || mode === '--ready' || (mode === '--restore' && input.initialized))) {
+    throw Error('Project setup required. Run $pstack-codex:setup-pstack in the target project first.')
+  }
+  if (open) {
+    const path = new URL('../skills/' + args[0] + '/workflow.md', import.meta.url)
+    return process.stdout.write(readFileSync(path))
+  }
 
   const revision = bytes ? createHash('sha256').update(bytes).digest('hex') : 'missing'
   if (write && args[0] !== revision) throw Error('Conflict: preferences changed. Run --plan again.')
   const next = mode === '--init' || mode === '--restore' ? input : merge(current, input)
-  if (mode === '--plan') {
+  if (mode === '--plan' || mode === '--ready') {
     // 保留旧文件里的 service_tier，派发只取模型与推理强度。
     const effective = {}
     for (const key of roles) {
       const { model, reasoning_effort } = { ...defaults, ...next.roles[key] }
       effective[key] = { model, reasoning_effort }
     }
-    return console.log(JSON.stringify({ revision, roles: effective }))
+    return console.log(JSON.stringify({ initialized, revision, roles: effective }))
   }
 
+  if (mode === '--setup') {
+    // 角色安装成功后才写入完成标记。失败时保留子进程给出的逐文件回执。
+    const installer = fileURLToPath(new URL('./install-agents.mjs', import.meta.url))
+    execFileSync(process.execPath, [installer, '--project', project], { stdio: 'inherit' })
+    next.initialized = true
+  }
   const content = JSON.stringify(next, null, 2) + '\n'
   if (!bytes) return installLocal(file, content)
   if (isDeepStrictEqual(current, next)) return console.log('Unchanged', resolve(file))

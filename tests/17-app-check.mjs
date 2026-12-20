@@ -32,7 +32,7 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
     second[1].status = 'in_progress'
     script(simulated ? [
       call(tracker.name, { plan: first }, 'start'),
-      read("sed -n '/^## Principles$/,/^## Autonomy$/p' skills/poteto-mode/SKILL.md", 'principles'),
+      read("sed -n '/^## Principles$/,/^## Autonomy$/p' skills/poteto-mode/workflow.md", 'principles'),
       call(tracker.name, { plan: second }, 'advance')
     ] : [
       read('node ' + helper + ' figure-it-out', 'checklist'),

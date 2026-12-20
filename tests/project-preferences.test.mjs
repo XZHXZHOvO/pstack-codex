@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
+  statSync, symlinkSync, utimesSync, writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const scripts = fileURLToPath(new URL('../adapter/scripts/', import.meta.url))
+const defaults = { version: 1, roles: {} }
+const prefs = { version: 1, roles: {
+  implementation: { model: 'family/test-x', reasoning_effort: 'high', service_tier: 'priority' },
+  worker: { model: 'test.1' }, review: {}
+} }
+const input = JSON.stringify(prefs)
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'pstack settings-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const project = join(root, 'project A')
+  const other = join(root, 'project B')
+  const home = join(root, 'home')
+  const config = join(project, '.codex')
+  const file = join(config, 'pstack.json')
+  for (const path of [home, project, other]) mkdirSync(path)
+  const env = { HOME: home, CODEX_HOME: join(home, '.codex') }
+  const run = (script, ...args) => spawnSync(process.execPath, [join(scripts, script), ...args],
+    { cwd: other, encoding: 'utf8', env, timeout: 5000 })
+  const read = (path = project, ...args) => run('project-preferences.mjs', '--project', path, ...args)
+  const init = (path = project, json = input) => read(path, '--init', json)
+  const install = (path = project) => run('install-agents.mjs', '--project', path)
+  return { root, env, project, other, home, config, file, run, read, init, install }
+}
+
+function ok(result) {
+  assert.equal(result.status, 0, result.stderr)
+  return result.stdout
+}
+function fails(result, reason) {
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, reason)
+  assert.equal(result.stdout, '')
+}
+
+test('无偏好时读取不创建文件，两个项目各自读取，安装角色不写偏好', t => {
+  const { project, other, home, config, file, read, init, install } = fixture(t)
+  assert.deepEqual(JSON.parse(ok(read())), defaults)
+  assert.deepEqual(readdirSync(project), [])
+  ok(install())
+  assert.equal(existsSync(file), false)
+  writeFileSync(join(project, 'AGENTS.md'), 'keep')
+  writeFileSync(join(config, 'config.toml'), 'keep')
+  mkdirSync(join(home, '.codex'))
+  writeFileSync(join(home, '.codex/pstack.json'), 'ignore')
+  assert.deepEqual(JSON.parse(ok(read())), defaults)
+  const output = ok(init())
+  assert.match(output, /Installed .*pstack\.json/)
+  assert.ok(output.includes(createHash('sha256').update(readFileSync(file)).digest('hex')))
+  assert.deepEqual(JSON.parse(ok(read())), prefs)
+  assert.deepEqual(JSON.parse(ok(read(other))), defaults)
+  const custom = { version: 1, roles: { review: { reasoning_effort: 'low' } } }
+  ok(init(other, JSON.stringify(custom)))
+  assert.deepEqual(JSON.parse(ok(read(other))), custom)
+  assert.deepEqual(JSON.parse(ok(read())), prefs)
+  assert.deepEqual(readdirSync(join(other, '.codex')), ['pstack.json'])
+  assert.equal(readFileSync(join(project, 'AGENTS.md'), 'utf8'), 'keep')
+  assert.equal(readFileSync(join(config, 'config.toml'), 'utf8'), 'keep')
+  assert.equal(readFileSync(join(home, '.codex/pstack.json'), 'utf8'), 'ignore')
+})
+
+test('语义相同的偏好不改写，冲突和无效配置保留原文件', t => {
+  const { config, file, project, read, init } = fixture(t)
+  mkdirSync(config)
+  const local = JSON.stringify({ roles: prefs.roles, version: 1 })
+  writeFileSync(file, local)
+  utimesSync(file, 100, 100)
+  assert.match(ok(init()), /Unchanged .*pstack\.json/)
+  fails(init(project, JSON.stringify(defaults)), /conflict/i)
+  assert.equal(statSync(file).mtimeMs, 100000)
+  assert.equal(readFileSync(file, 'utf8'), local)
+  for (const invalid of ['<private>', '{}', ' '.repeat(70000)]) {
+    writeFileSync(file, invalid)
+    fails(read(), /pstack\.json/)
+    fails(init(), /pstack\.json/)
+    assert.equal(readFileSync(file, 'utf8'), invalid)
+  }
+})
+
+test('只接受显式的版本、已知角色和字段，格式错误不创建配置目录', t => {
+  const { project, config, run, read, init } = fixture(t)
+  fails(run('project-preferences.mjs'), /usage/i)
+  for (const args of [['--init'], ['--force', input], ['--init', input, '--force']]) {
+    fails(read(project, ...args), /usage/i)
+  }
+  for (const invalid of ['', '{', 'null', '[]', '{}', '{"version":1,"roles":{"__proto__":{}}}',
+    ...[{ ...prefs, version: 2 }, { ...prefs, allow: true }, { version: 1 }, { ...prefs, roles: [] },
+      { ...prefs, roles: { other: {} } }, ...[null, [], { effort: 'low' }, { model: 1 },
+        { model: '' }, { reasoning_effort: 'two words' }, { service_tier: '\n' }, { model: '$(cmd)' }
+      ].map(review => ({ version: 1, roles: { review } }))
+    ].map(value => JSON.stringify(value))
+  ]) fails(init(project, invalid), /invalid/i)
+  assert.equal(existsSync(config), false)
+})
+
+test('角色和偏好均拒绝不安全路径、HOME 和 CODEX_HOME', t => {
+  const { root, env, project, home, config, read, init, install } = fixture(t)
+  const global = join(home, '.codex')
+  mkdirSync(global)
+  const alias = join(root, 'alias')
+  symlinkSync(root, alias, 'dir')
+  for (const path of ['.', '/', join(root, 'missing'), project + '/../project A',
+    home, global, join(alias, 'project A')]) {
+    for (const cmd of [read, init, install]) fails(cmd(path), /project|symlink|home/i)
+  }
+  for (const unsafe of [config, join(alias, 'project A/.codex'), join(config, 'agents')]) {
+    env.CODEX_HOME = unsafe
+    for (const cmd of [read, init, install]) fails(cmd(), /CODEX_HOME/)
+  }
+  assert.deepEqual(readdirSync(global), [])
+  assert.deepEqual(readdirSync(project), [])
+})
+
+for (const kind of ['project', 'config', 'symlink', 'hardlink', 'directory']) {
+  test('不读取或覆盖链接和异常文件 ' + kind, t => {
+    const { root, home, config, project, file, read, init } = fixture(t)
+    const target = join(home, 'pstack.json')
+    writeFileSync(target, input)
+    const path = kind === 'project' ? join(root, 'alias') : project
+    if (kind === 'project') symlinkSync(project, path, 'dir')
+    else if (kind === 'config') symlinkSync(home, config, 'dir')
+    else {
+      mkdirSync(config)
+      if (kind === 'symlink') symlinkSync(target, file)
+      if (kind === 'hardlink') linkSync(target, file)
+      if (kind === 'directory') mkdirSync(file)
+    }
+    for (const cmd of [read, init]) fails(cmd(path), /link|conflict/i)
+    assert.equal(readFileSync(target, 'utf8'), input)
+    assert.deepEqual(readdirSync(home), ['pstack.json'])
+  })
+}

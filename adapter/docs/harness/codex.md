@@ -16,7 +16,8 @@ When the user invokes `$pstack-codex:setup-pstack` to initialize a project, use 
 
 1. Identify the intended project root from the request and workspace. Use the repository root for the current repository. Resolve any ambiguity about the target before writing.
 2. Run `node "<package>/scripts/install-agents.mjs" --project "<absolute-project-root>"`, substituting both absolute paths. Report created, unchanged and conflicting files. Never replace a conflicting role. Check the role list in a fresh trusted session before claiming registration.
-3. For explicitly requested preferences, follow “Optional project preferences” in this guide if present. If absent, report unavailable. Stop after the setup report. Existing sessions may need the role fallback below.
+3. If the user explicitly asks to save choices, use [Optional project preferences](#optional-project-preferences). Avoid partial setup on known conflicts. Report any partial installation.
+4. Return paths and SHA-256 receipts for every newly installed file, including role-only runs. To undo setup on request, remove only files marked Installed by that run. Verify each original path, absence of links and matching hash first. Keep edited, preexisting or unrelated files. Stop after the report. Existing sessions may need the role fallback below.
 
 ## Delegation
 

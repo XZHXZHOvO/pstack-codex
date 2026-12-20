@@ -48,7 +48,7 @@ async function discover(probe) {
     }
   }
   try {
-    const init = await request(1, 'initialize', { clientInfo: {name: 'pstack_check', version: '1.0'} })
+    const init = await request(1, 'initialize', { capabilities: { experimentalApi: true }, clientInfo: {name: 'pstack_check', version: '1.0'} })
     assert.equal(realpathSync(init.codexHome), codexHome)
     await request(undefined, 'initialized', {})
     const { data } = await request(2, 'skills/list', {cwds: [home], forceReload: true})

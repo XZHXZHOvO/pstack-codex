@@ -17,7 +17,7 @@ function entries(name) {
   }
 
   const body = playbook(name)
-  if (name === 'opening-a-pr') return body.split('\n\n').slice(2) // Three action paragraphs follow the heading and preface.
+  if (name === 'opening-a-pr') return body.split('\n\n').slice(2).map(step => step.split('\n')[0])
   if (name === 'babysit') return body.match(/^- .+$/gm).map(line => line.slice(2))
   const steps = body.match(/^(?: *\d+\.| +-) .+$/gm)?.map(line => line.replace(/^( *)(?:\d+\.|-) /, '$1')) ?? []
   if (!steps.length) throw Error('No steps in ' + name)

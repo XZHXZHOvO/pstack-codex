@@ -28,6 +28,12 @@ codex plugin add pstack-codex@pstack-local
 
 默认显式传 `fork_turns: "none"`。只有任务依赖大量难以准确转述的历史决定时才用 `"all"`。这两个选项控制对话历史。分配并行写入范围时应单独核对工作目录。
 
+## 派发后什么时候等
+
+上游 [poteto-mode](https://github.com/cursor/plugins/blob/8519d086ddfcc39141ee186d63fb30f27e30f4fb/pstack/skills/poteto-mode/SKILL.md#L88) 默认启用 `run_in_background: true`。在本次验证的 Codex 环境中，`spawn_agent` 返回任务标识后，主 Agent 就能继续工作，无需传入这个字段。
+
+例如，让子 Agent 核对一个模块时，主 Agent 可以先检查另一个独立模块。汇总前按任务标识找最终报告，缺少必要结果时才用 `wait_agent`。被唤醒后仍需核对消息来源、最新要求和实际证据。超时或其他任务完成都不能算作目标任务通过。这里的后台运行只验证了当前会话内的并发。
+
 ## 何时联系原 Agent
 
 沿用 [pstack 的子任务交接规则](https://github.com/cursor/plugins/blob/8519d086ddfcc39141ee186d63fb30f27e30f4fb/pstack/skills/poteto-mode/SKILL.md#L100)。
@@ -65,6 +71,7 @@ node tests/dispatch-probe.mjs "$desktop"
 - [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 显式选择长 Skill，再用独立只读会话验证 `poteto-mode`、`codex.md`、`investigation.md`、`why`、`unslop` 这条路径。每次工具回传都与安装缓存和生成包逐字节核对。
 - [派发探针](tests/dispatch-probe.mjs) 在临时环境启用 `multi_agent_v2`，使用两个受信任的 Git 项目，只有一个运行安装器。每版 CLI 测 2 个角色 × 2 种安装状态 × 2 种历史策略。核对真实子线程、`agent_role`、开发者指令、任务简报、随机标记、工作目录和父任务收到的结果。
 - 同一探针还会在任务运行中把读取范围从两个文件缩小到一个，核对实际命令和返回的随机值。后续任务默认在独立新线程接收交接材料。另设对照，确认消息会在已完成的线程排队，`followup_task` 可以唤醒它。这个对照只验证工具能力。
+- 后台运行测试要求子线程先读完 `worker.md`，主线程随后读完自己的随机值，子线程才能继续读另一个文件并回报。主线程再读源文件复核。一组等报告，另一组继续执行普通命令并故意让子线程报错。日志显示实际是否调用了 `wait_agent`，以及复核接受或拒绝了哪份报告。
 - 探针用本机回环端点编排模型响应。工具调用和角色注入由 Codex 执行，脚本指定调用顺序。真实 Agent 的抽样另记在迁移日志中。一次调查和一次注释清理无法覆盖全部工作流。
 
 ### 长 Skill 传入字节数
@@ -82,4 +89,4 @@ node tests/dispatch-probe.mjs "$desktop"
 
 ## 下一项
 
-10 后台运行。检查主 Agent 能否在子任务执行期间继续独立工作，随后收到并复核子任务结果。
+第三阶段已覆盖 05–10。按迁移计划，第四阶段先做 16 用户交互，检查有、无提问工具时如何保留待决问题和用户选择。11–15 放在第五阶段处理。

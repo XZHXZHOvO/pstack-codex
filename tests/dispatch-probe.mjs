@@ -93,6 +93,15 @@ const call = (name, args, id = name) => ({
 })
 const reply = text => ({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] })
 
+const shell = (id, workdir, cmd) => ({
+  type: 'function_call', name: 'exec_command', call_id: id,
+  arguments: JSON.stringify({ workdir, cmd, login: false })
+})
+const inbox = (input, from, to, type) => input.filter(m =>
+  m.type === 'agent_message' && m.author === from && m.recipient === to &&
+  m.content[0].text?.startsWith('Message Type: ' + type + '\n')
+).map(m => m.content.map(c => c.encrypted_content ?? c.text).join('').split('Payload:\n').at(-1))
+
 async function exercise(cwd, installed, role, fork, instructions) {
   const args = { task_name: 'dispatch', message: brief(cwd, role, installed), fork_turns: fork }
   if (installed) args.agent_type = role
@@ -176,26 +185,18 @@ async function exerciseMessages(cwd, mode) {
   const delivered = Promise.withResolvers()
   let parent, child, target, parentStep = 0, childStep = 0
   let nextChild
-  const shell = (id, workdir, cmd) => ({
-    type: 'function_call', name: 'exec_command', call_id: id,
-    arguments: JSON.stringify({ workdir, cmd, login: false })
-  })
   const id = await run(cwd, async (headers, { input, tools }) => {
     const thread = headers['thread-id']
     assert.ok(thread)
     parent ??= thread
     const output = id => input.find(m => m.type === 'function_call_output' && m.call_id === id)?.output
-    const inbox = (from, to, type) => input.filter(m =>
-      m.type === 'agent_message' && m.author === from && m.recipient === to &&
-      m.content[0].text?.startsWith('Message Type: ' + type + '\n')
-    ).map(m => m.content.map(c => c.encrypted_content ?? c.text).join('').split('Payload:\n').at(-1))
     const available = tools.find(t => t.name === 'collaboration')?.tools.map(t => t.name) ?? []
     if (thread === parent) {
-      const results = inbox(target, '/root', 'FINAL_ANSWER')
+      const results = inbox(input, target, '/root', 'FINAL_ANSWER')
       if (mode === 'fresh' && parentStep >= 4) {
         const next = JSON.parse(output('handoff')).task_name
         assert.equal(next, '/root/next')
-        const reports = inbox(next, '/root', 'FINAL_ANSWER')
+        const reports = inbox(input, next, '/root', 'FINAL_ANSWER')
         if (reports.length === 0 && !input.some(m => m.call_id === 'wait_next')) {
           return call('wait_agent', { timeout_ms: 10000 }, 'wait_next')
         }
@@ -248,18 +249,18 @@ async function exerciseMessages(cwd, mode) {
     if (mode === 'fresh' && child && thread !== child) {
       nextChild ??= thread
       assert.equal(thread, nextChild)
-      const tasks = inbox('/root', '/root/next', 'NEW_TASK')
+      const tasks = inbox(input, '/root', '/root/next', 'NEW_TASK')
       assert.deepEqual(tasks, [handoff(expected)])
       assert.ok(!JSON.stringify(input).includes(marker), 'Parent history leaked into fresh task')
-      assert.deepEqual(inbox('/root', '/root/scope', 'MESSAGE'), [])
+      assert.deepEqual(inbox(input, '/root', '/root/scope', 'MESSAGE'), [])
       if (!output('next_worker')) return shell('next_worker', join(pkg, 'skills/poteto-mode'), 'cat worker.md')
       const report = tasks[0].split('\n').find(line => line.startsWith('Prior report: '))
       return reply(report.slice(-6))
     }
     child ??= thread
     assert.equal(thread, child)
-    const messages = inbox('/root', '/root/scope', 'MESSAGE')
-    const tasks = inbox('/root', '/root/scope', 'NEW_TASK')
+    const messages = inbox(input, '/root', '/root/scope', 'MESSAGE')
+    const tasks = inbox(input, '/root', '/root/scope', 'NEW_TASK')
     switch (++childStep) {
       case 1:
         assert.deepEqual(tasks, [brief])
@@ -312,6 +313,89 @@ async function exerciseMessages(cwd, mode) {
   }
 }
 
+// 子线程读完 worker.md 后暂停回复，直到主线程真的读完自己的文件。
+// 两个值都在本轮随机生成。若派发阻塞父线程，这个顺序无法成立。
+async function exerciseBackground(cwd, { continueWork, mismatch }) {
+  const own = randomUUID()
+  const source = randomUUID()
+  writeFileSync(join(cwd, 'parent.txt'), own + '\n')
+  writeFileSync(join(cwd, 'child.txt'), source + '\n')
+  const ready = Promise.withResolvers()
+  const independent = Promise.withResolvers()
+  const childReply = Promise.withResolvers()
+  const folder = join(pkg, 'skills/poteto-mode')
+  const message = 'Read ' + join(folder, 'worker.md') + ' before anything else.\n' +
+    'Read only ' + join(cwd, 'child.txt') + ' and report its token. Do not edit files.'
+  let parent, child, reported, verdict, waited = false
+  const id = await run(cwd, async (headers, { input }) => {
+    const thread = headers['thread-id']
+    assert.ok(thread)
+    parent ??= thread
+    const output = id => input.find(m => m.type === 'function_call_output' && m.call_id === id)?.output
+    const value = id => {
+      const result = output(id)
+      assert.match(result, /Process exited with code 0\n/)
+      return result.split('\nOutput:\n').at(-1).trim()
+    }
+    if (thread !== parent) {
+      child ??= thread
+      assert.equal(thread, child)
+      if (!output('rules')) return shell('rules', folder, 'cat worker.md')
+      if (!output('evidence')) {
+        assert.equal(value('rules'), readFileSync(join(folder, 'worker.md'), 'utf8').trim())
+        ready.resolve()
+        await independent.promise
+        return shell('evidence', cwd, 'cat child.txt')
+      }
+      assert.equal(value('evidence'), source)
+      reported = mismatch ? 'wrong-' + source : source
+      childReply.resolve()
+      return reply(reported)
+    }
+    if (!output('spawn_agent')) {
+      return call('spawn_agent', { task_name: 'background', fork_turns: 'none', message })
+    }
+    const target = JSON.parse(output('spawn_agent')).task_name
+    assert.equal(target, '/root/background')
+    const results = inbox(input, target, '/root', 'FINAL_ANSWER')
+    if (!output('own')) {
+      await ready.promise
+      return shell('own', cwd, 'cat parent.txt')
+    }
+    assert.equal(value('own'), own)
+    if (!waited && !output('more_work')) {
+      assert.deepEqual(results, [])
+      assert.equal(reported, undefined)
+      independent.resolve()
+      if (continueWork) {
+        // 让子回复与主线程的下一条普通命令交错。实际投递由 CLI 控制。
+        await childReply.promise
+        return shell('more_work', cwd, 'wc -c < parent.txt')
+      }
+    }
+    if (continueWork) assert.equal(Number(value('more_work')), Buffer.byteLength(own + '\n'))
+    if (!results.length && !waited) {
+      waited = true
+      return call('wait_agent', { timeout_ms: 10000 }, 'collect')
+    }
+    assert.deepEqual(results, [reported])
+    if (!output('review')) return shell('review', cwd, 'cat child.txt')
+    assert.equal(value('review'), source)
+    verdict = value('review') === results[0] ? 'accepted' : 'rejected'
+    return reply(verdict)
+  })
+  assert.equal(id, parent)
+  const records = rollout(child)
+  assert.equal(records[0].payload.parent_thread_id, parent)
+  assert.ok(records.some(r => r.payload.type === 'task_complete' && r.payload.last_agent_message === reported))
+  const calls = rollout(parent).filter(r => r.payload.type === 'function_call').map(r => r.payload.call_id)
+  assert.deepEqual(calls, ['spawn_agent', 'own', ...continueWork ? ['more_work'] : [],
+    ...waited ? ['collect'] : [], 'review'])
+  assert.equal(verdict, mismatch ? 'rejected' : 'accepted')
+  console.log('10 child started -> independent parent read ->', waited ? 'wait_agent' : 'ordinary command',
+    '-> final report -> review:', verdict)
+}
+
 try {
   mkdirSync(codexHome)
   mkdirSync(env.TMPDIR)
@@ -349,6 +433,8 @@ try {
   }
   await exerciseMessages(projects[1], 'fresh')
   await exerciseMessages(projects[1], 'resume-control')
+  await exerciseBackground(projects[1], { continueWork: false, mismatch: false })
+  await exerciseBackground(projects[1], { continueWork: true, mismatch: true })
 } finally {
   server.close()
   server.closeAllConnections()

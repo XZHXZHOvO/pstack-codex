@@ -28,7 +28,8 @@ Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is 
 | Prompt and file attachments | A self-contained `message` with absolute file paths accessible to the child. |
 | `subagent_type` | Choose the role below. Naming a task never selects a role. |
 | `readonly` | Use available read-only controls and explicitly limit scope. A brief alone does not enforce a sandbox. |
-| `environment`, `cloud_base_branch`, `run_in_background` | Omit unsupported fields. Check the actual workspace and branch. Never assume a separate checkout or a cloud machine. Assign disjoint writes. |
+| `run_in_background: true` | Use `spawn_agent` without the Cursor flag. Continue independent work. Use `wait_agent` only for a missing result that blocks progress. |
+| `environment`, `cloud_base_branch` | Omit unsupported fields. Check the actual workspace and branch. Never assume a separate checkout or a cloud machine. Assign disjoint writes. |
 | Cursor model slugs, `pstack-models.mdc` | Do not import Cursor settings or pass provider-specific defaults. Inherit the session model unless a supported override was requested. Report unavailable model diversity. |
 
 ### Choose a role
@@ -50,6 +51,12 @@ Read <package>/skills/poteto-mode/worker.md before anything else.
 ```
 
 Then state the goal, role, relevant decisions, absolute paths, allowed files, forbidden changes, verification method and expected evidence. For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and this guide and require both to be read before work.
+
+### Collect background results
+
+1. Dispatch independent tasks up to the host's concurrency limit before waiting. Track each returned target, its scope and expected evidence. Continue your own independent work without duplicating a worker's assignment.
+2. At a dependency, check for a `FINAL_ANSWER` from the required target. If missing, wait when supported. A wake-up may concern a different task. Recheck the target after a notification or timeout. Avoid polling. If the host only supports serial execution, disclose that limit.
+3. Before relying on a report, compare it with the latest brief and the actual diff, output or source. Resolve discrepancies or report the gap. Apply the workflow's completion rule across all required results. Keep the session active until the required work is accounted for. Never assume workers survive session exit.
 
 ### Update an existing task
 

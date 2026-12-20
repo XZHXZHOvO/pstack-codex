@@ -87,3 +87,16 @@ test('单一映射、两份角色和项目安装脚本随包分发', () => {
     assert.ok(guide.includes(term), term)
   }
 })
+
+test('所有要求后台派发的上游入口都指向包含等待和结果复核规则的说明', () => {
+  const guide = readFileSync(join(pkg, 'docs/harness/codex.md'), 'utf8')
+  const mapping = guide.split('\n').find(line => line.startsWith('| `run_in_background: true` |'))
+  assert.ok(mapping?.includes('spawn_agent') && mapping.includes('wait_agent'), '缺少后台派发映射')
+  assert.match(guide, /`FINAL_ANSWER`/)
+  for (const skill of readdirSync(join(pkg, 'skills'))) {
+    const body = readFileSync(join(pkg, 'skills', skill, 'SKILL.md'), 'utf8')
+    if (body.includes('run_in_background: true')) {
+      assert.ok(body.includes('[Codex guide](../../docs/harness/codex.md)'), skill)
+    }
+  }
+})

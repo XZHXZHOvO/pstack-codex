@@ -1,6 +1,6 @@
 {
-  "name": "pstack-local",
-  "interface": { "displayName": "pstack local" },
+  "name": "pstack-xzh",
+  "interface": { "displayName": "Pstack XZH" },
   "plugins": [
     {
       "name": "pstack",

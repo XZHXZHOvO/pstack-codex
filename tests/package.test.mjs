@@ -15,7 +15,9 @@ const pkg = resolve(root, entry.source.path)
 const git = (...args) => execFileSync('git', ['-C', join(root, '../cursor-plugins'), ...args])
 
 test('沿用上游 pstack 名称，只有 Codex 原生清单，保留许可', () => {
-  assert.equal(market.name, 'pstack-local')
+  assert.equal(market.name, 'pstack-xzh')
+  assert.equal(market.interface.displayName, 'Pstack XZH')
+  assert.ok(readFileSync(join(root, 'README.md'), 'utf8').includes(`codex plugin add ${entry.name}@${market.name}\n`))
   assert.equal(entry.name, 'pstack')
   assert.equal(entry.source.source, 'local')
   const manifest = JSON.parse(readFileSync(join(pkg, '.codex-plugin/plugin.json')))

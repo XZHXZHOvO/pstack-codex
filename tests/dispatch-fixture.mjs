@@ -12,6 +12,7 @@ import { promisify } from 'node:util'
 
 export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
 const { version, commit } = JSON.parse(readFileSync(join(root, 'upstream.lock')))
+const market = JSON.parse(readFileSync(join(root, '.agents/plugins/marketplace.json'))).name
 const exe = process.argv[2]?.includes('/') ? resolve(process.argv[2]) : process.argv[2] || 'codex'
 export const call = (name, args, id = name) => ({
   type: 'function_call', namespace: 'collaboration', name, call_id: id, arguments: JSON.stringify(args)
@@ -31,7 +32,7 @@ export async function startProbe() {
   const marker = 'XZH_PARENT_ONLY_' + randomUUID()
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'pstack-dispatch-')))
   const codexHome = join(home, '.codex')
-  const pkg = join(codexHome, 'plugins/cache/pstack-local/pstack', version)
+  const pkg = join(codexHome, 'plugins/cache', market, 'pstack', version)
   const env = { HOME: home, CODEX_HOME: codexHome, TMPDIR: join(home, 'tmp'), PATH: process.env.PATH, LANG: 'en_US.UTF-8' }
   const options = { cwd: home, env, timeout: 30000, encoding: 'utf8' }
   const cli = (...args) => execFileSync(exe, args, options).trim()
@@ -110,7 +111,7 @@ export async function startProbe() {
     ].join('\n'))
     console.log(cli('--version'), 'multi_agent_v2', 'upstream=' + commit)
     cli('plugin', 'marketplace', 'add', root)
-    cli('plugin', 'add', 'pstack@pstack-local')
+    cli('plugin', 'add', 'pstack@' + market)
     return { run, rollout, projects, cleanup, pkg, cli, options, marker }
   } catch (error) {
     cleanup()

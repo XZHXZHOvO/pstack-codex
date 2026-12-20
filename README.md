@@ -8,9 +8,16 @@ xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](htt
 
 使用 Node.js、Git、tar 和支持本地插件市场的 Codex CLI。在同一父目录下克隆本项目和上游仓库。构建脚本使用 [upstream.lock](upstream.lock) 指定的 Git 提交，完整克隆上游可保留所需历史。
 
-GitHub 仓库名是 `pstack-codex`。[市场清单](.agents/plugins/marketplace.json)把本地市场命名为 `pstack-local`。安装时用 `pstack@pstack-local` 选择这个市场里的 `pstack`，调用时用 `$pstack:` 前缀。
+Codex 插件页能展示来自多个来源的插件。这个仓库的[市场清单](.agents/plugins/marketplace.json)提供一份名为 **Pstack XZH** 的目录，目前只列了一个插件。
 
-Codex 中只启用一份名为 `pstack` 的插件。安装前在 Codex 插件管理中停用上游 `pstack@cursor-plugins` 和旧版 `pstack-codex@pstack-local`（如已安装）。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。Cursor 的安装不受影响。
+| 用途 | 名称 |
+| --- | --- |
+| 克隆 GitHub 仓库 | `XZHXZHOvO/pstack-codex` |
+| 在 Codex 中选择市场 | Pstack XZH（`pstack-xzh`） |
+| 安装这个市场里的 Pstack | `pstack@pstack-xzh` |
+| 在对话中使用 | `$pstack:poteto-mode` |
+
+Codex 中只启用一份名为 `pstack` 的插件。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。迁移时先停用已安装的上游 `pstack@cursor-plugins` 和旧市场中的 `pstack@pstack-local` 或 `pstack-codex@pstack-local`。Cursor 自己的安装不受影响。
 
 ```bash
 git clone https://github.com/cursor/plugins.git cursor-plugins
@@ -18,7 +25,7 @@ git clone https://github.com/XZHXZHOvO/pstack-codex.git
 cd pstack-codex
 node scripts/build.mjs
 codex plugin marketplace add "$PWD"
-codex plugin add pstack@pstack-local
+codex plugin add pstack@pstack-xzh
 ```
 
 **每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
@@ -84,7 +91,7 @@ Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更
 
 ## 从哪里开始读
 
-1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
+1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack@pstack-xzh` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
 2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行[项目检查](adapter/scripts/project-preferences.mjs)的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 每个任务读一次 Codex 索引，按当前步骤补读规则。Codex 不会拦截直接读取本地 Markdown 的行为。
 3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
 4. 完成项目设置后，若当前会话还看不到角色，或 `spawn_agent` 没有 `agent_type`，主 Agent 可在授权范围内用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。

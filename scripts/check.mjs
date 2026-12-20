@@ -13,7 +13,7 @@ const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
 const reference = process.argv.includes('--reference')
 const exe = process.argv.slice(2).find(arg => arg !== '--reference') || 'codex'
 const sourceRoot = reference ? realpathSync(join(root, '../cursor-plugins')) : root
-const market = reference ? 'cursor-plugins' : 'pstack-local'
+const market = reference ? 'cursor-plugins' : JSON.parse(readFileSync(join(root, '.agents/plugins/marketplace.json'))).name
 const name = 'pstack'
 const id = name + '@' + market
 const pkg = reference ? join(sourceRoot, 'harness/pstack/claude-code') : join(root, 'dist/pstack-codex')

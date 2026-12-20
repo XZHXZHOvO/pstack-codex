@@ -68,6 +68,39 @@ function adaptWorkflow(name, body) {
   return body
 }
 
+// A Cursor loop may mean ordinary iteration. Keep it in the active turn unless the user asks for a schedule.
+function adaptWakeups(next) {
+  const edit = (file, pattern, value) => {
+    const path = join(next, file)
+    writeFileSync(path, replace(readFileSync(path, 'utf8'), pattern, value))
+  }
+  const book = (name, pattern, value) => edit('skills/poteto-mode/playbooks/' + name + '.md', pattern, value)
+  book('autonomous-run', /^2\. Pick the wake mechanism .*$/m,
+    '2. Check progress in the current chat. Watch for the relevant event if supported and authorized. Only for explicitly scheduled follow-ups, use a heartbeat under Scheduled tasks in the Codex guide. Recheck the exit condition on each wake.')
+  book('autopilot-full', /On the operator's go, arm `\/loop 1h`/,
+    'If the operator requests scheduled audits, use an hourly heartbeat under Scheduled tasks in the Codex guide')
+  book('bug-fix', /Drive a long or stubborn hunt with Cursor's `\/loop` command\./,
+    'Continue investigating in this chat. Only use a heartbeat for explicitly scheduled checks.')
+  book('visual-parity', /`\/loop` per component until the diff is zero\./,
+    'Iterate per component until the diff is zero. Only use a heartbeat for explicitly scheduled checks.')
+  book('shipping', /under `\/loop` until/,
+    'in this chat (use a heartbeat only for explicitly scheduled checks) until')
+
+  const example = 'Check back in this chat every 30 minutes until done.'
+  edit('skills/poteto-help/references/recipes.md', /\/loop until done\./, example)
+  edit('skills/poteto-help/references/prompting.md', /give `\/loop` that predicate/,
+    'include that predicate in any scheduled follow-up')
+  const overnight = 'docs/guide/07-overnight.md'
+  edit(overnight, /\/loop until done\./, example)
+  edit(overnight, /^- `\/loop` is Cursor.*$/m,
+    '- The requested interval authorizes a [current-chat heartbeat](../harness/codex.md#current-chat). Ordinary iteration needs no schedule.')
+  edit(overnight, /^pstack ships this as a dormant .*$/m,
+    'The upstream Slack automation pack is outside this plugin. See [Scheduled tasks](../harness/codex.md#scheduled-tasks) for supported local scheduling.')
+  edit(overnight, /Give `\/loop` a predicate/, 'Give the agent a predicate')
+  edit('docs/guide/10-recipes-and-pitfalls.md', /with pinned cards reading \/how, \/tdd, and \/loop/, 'with pinned recipe cards')
+  edit('docs/guide/10-recipes-and-pitfalls.md', /gives `\/loop` nothing/, 'gives the agent nothing')
+}
+
 export function buildSkills(root, next, skills) {
   for (const name of skills) {
     const dir = join(next, 'skills', name)
@@ -93,6 +126,7 @@ export function buildSkills(root, next, skills) {
       .replaceAll("Pick each subagent's reasoning level for the job, per the Subagents section.", 'Use the configured reasoning effort for each assignment.')
     if (mapped !== text) writeFileSync(path, mapped)
   }
+  adaptWakeups(next)
   copyFileSync(join(root, 'adapter/docs/guide/01-setup.md'), join(next, 'docs/guide/01-setup.md'))
   const updateGuide = (file, pattern, value) => {
     const path = join(next, 'docs/guide', file)

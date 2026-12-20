@@ -80,6 +80,16 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       file = Buffer.from(file.toString().replaceAll('Use the configured reasoning effort for each assignment.',
         "Pick each subagent's reasoning level for the job, per the Subagents section."))
     }
+    // Restore only the mapped lines before hashing the rest of each upstream file.
+    if (/^skills\/poteto-mode\/playbooks\/(autonomous-run|autopilot-full|visual-parity|shipping)\.md$/.test(path) ||
+      /^skills\/poteto-help\/references\/(recipes|prompting)\.md$/.test(path) || path === 'docs/guide/07-overnight.md') {
+      const original = git('show', prefix + '/' + path).toString().split('\n')
+      file = Buffer.from(file.toString().split('\n').map((line, index) => {
+        if (!/\/loop\b|automations\/benny/.test(original[index])) return line
+        assert.match(line, /heartbeat|scheduled|[Cc]heck back|[Ss]cheduled tasks|Give the agent/, path)
+        return original[index]
+      }).join('\n'))
+    }
     const actual = createHash('sha1').update('blob ' + file.length + '\0').update(file).digest('hex')
     assert.equal(actual, hash, path)
   }

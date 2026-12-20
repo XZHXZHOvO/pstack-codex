@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const pkg = new URL('../dist/pstack-codex/', import.meta.url)
@@ -14,4 +14,24 @@ test('定时任务只由主 Agent 按明确请求安排，去重、验证和停�
     'may still run', 'unavailable']) assert.ok(rules.includes(term), term)
   assert.doesNotMatch(read('skills/setup-pstack/SKILL.md'), /automation_update|\bheartbeat\b|\bcron\b/i)
   assert.equal(existsSync(new URL('automations/', pkg)), false)
+})
+
+test('5 个 Playbook 保留退出条件，只对明确授权的定时跟进使用当前会话', () => {
+  const books = 'skills/poteto-mode/playbooks/'
+  for (const file of readdirSync(new URL(books, pkg))) {
+    assert.doesNotMatch(read(books + file), /\/loop\b/, file)
+  }
+  const body = name => read(books + name + '.md')
+  assert.match(body('autonomous-run'), /current chat[\s\S]*heartbeat[\s\S]*exit condition/)
+  assert.match(body('autopilot-full'), /hourly heartbeat.*no delegated work is left/)
+  assert.match(body('shipping'), /queued-stack.*heartbeat.*COMPLETE/)
+  assert.match(body('bug-fix'), /heartbeat.*runtime evidence/)
+  assert.match(body('visual-parity'), /diff is zero.*heartbeat/)
+  const heartbeat = guide.split('### Current chat')[1].split('\n#')[0]
+  for (const term of ['kind: "heartbeat"', 'current thread', 'stop condition', 'already met',
+    'no schedule', 'standalone']) assert.ok(heartbeat.includes(term), term)
+  for (const path of ['docs/guide/07-overnight.md', 'docs/guide/10-recipes-and-pitfalls.md',
+    'skills/poteto-help/references/recipes.md', 'skills/poteto-help/references/prompting.md']) {
+    assert.doesNotMatch(read(path), /\/loop\b|automations\/benny/i, path)
+  }
 })

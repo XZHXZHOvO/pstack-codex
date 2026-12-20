@@ -221,7 +221,7 @@ export async function openProbe(codexHome) {
       const checks = readdirSync(new URL('.', import.meta.url)).filter(f => /^\d+-app-check\.mjs$/.test(f))
       for (const file of checks.sort()) {
         const { probeWorkflow } = await import('./' + file)
-        await probeWorkflow({ request, nextMessage, answer, cwd, samples, skills,
+        await probeWorkflow({ request, nextMessage, answer, cwd, samples, skills, readResult, verifyRead,
           investigate: project => run('poteto-mode', investigation, project),
           script(items) { samples.length = 0; nextCall = () => items[samples.length] }
         })

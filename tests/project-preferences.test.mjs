@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const scripts = fileURLToPath(new URL('../adapter/scripts/', import.meta.url))
 const defaults = { version: 1, roles: {} }
 const prefs = { version: 1, roles: {
-  implementation: { model: 'family/test-x', reasoning_effort: 'high', service_tier: 'priority' },
+  implementation: { model: 'family/test-x', reasoning_effort: 'high' },
   worker: { model: 'test.1' }, review: {}
 } }
 const input = JSON.stringify(prefs)
@@ -94,6 +94,25 @@ const full = { model: 'gpt-6.3-astra', reasoning_effort: 'xhigh' }
 const lowerReview = JSON.stringify({ version: 1, roles: {
   review: { model: 'gpt-6.1-sol', reasoning_effort: 'high' }
 } })
+
+test('服务等级跟随 Codex，旧偏好可保留和撤销但不参与派发', t => {
+  const { project, config, file, read, init } = fixture(t)
+  const legacy = JSON.stringify({ version: 1, roles: {
+    worker: { model: 'gpt-5.6-luna', service_tier: 'priority' }
+  } })
+  fails(init(project, legacy), /service_tier/)
+  fails(read(project, '--plan', legacy), /service_tier/)
+  fails(read(project, '--apply', 'missing', legacy), /service_tier/)
+  assert.equal(existsSync(config), false)
+  mkdirSync(config)
+  writeFileSync(file, legacy)
+  const { revision, roles } = JSON.parse(ok(read(project, '--plan')))
+  assert.deepEqual(roles.worker, { ...full, model: 'gpt-5.6-luna' })
+  const receipt = ok(read(project, '--apply', revision, lowerReview))
+  assert.deepEqual(JSON.parse(ok(read())).roles.worker, JSON.parse(legacy).roles.worker)
+  ok(read(project, '--restore', receipt.match(/sha256=(\w+)/)[1], receipt.match(/^Previous (.+)$/m)[1]))
+  assert.deepEqual(JSON.parse(ok(read())), JSON.parse(legacy))
+})
 
 test('首次引导可预览、改选和取消，未保存时三类都用 Astra xhigh', t => {
   const { project, config, read } = fixture(t)

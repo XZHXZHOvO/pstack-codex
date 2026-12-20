@@ -6,7 +6,7 @@ import { enterConfig, installLocal, readLocal, updateLocal } from './project-fil
 const file = 'pstack.json'
 const roles = ['implementation', 'review', 'worker']
 const defaults = { model: 'gpt-6.3-astra', reasoning_effort: 'xhigh' }
-const fields = ['model', 'reasoning_effort', 'service_tier']
+const storedFields = [...Object.keys(defaults), 'service_tier']
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._:+/-]{0,127}$/
 
 function allowed(obj, names) {
@@ -24,7 +24,7 @@ function parse(text, source) {
   }
   if (!allowed(value, ['version', 'roles']) || value.version !== 1 || !allowed(value.roles, roles)) throw invalid()
   for (const role of Object.values(value.roles)) {
-    if (!allowed(role, fields) ||
+    if (!allowed(role, storedFields) ||
       Object.values(role).some(v => typeof v !== 'string' || !identifier.test(v))) throw invalid()
   }
   return value
@@ -48,6 +48,9 @@ function run(flag, project, mode, ...args) {
       '[--plan [<patch>] | --apply <revision> <patch> | --restore <revision> <json> | --init <json>]')
   }
   const input = args.length ? parse(args.at(-1), mode) : { version: 1, roles: {} }
+  if (mode !== '--restore' && Object.values(input.roles).some(role => 'service_tier' in role)) {
+    throw Error('Invalid service_tier preference: Codex controls the service tier.')
+  }
   const create = mode === '--init' || (mode === '--apply' && args[0] === 'missing')
   const bytes = enterConfig(project, { create }) && readLocal(file)
   const current = bytes ? parse(bytes, resolve(file)) : { version: 1, roles: {} }
@@ -57,7 +60,12 @@ function run(flag, project, mode, ...args) {
   if (write && args[0] !== revision) throw Error('Conflict: preferences changed. Run --plan again.')
   const next = mode === '--init' || mode === '--restore' ? input : merge(current, input)
   if (mode === '--plan') {
-    const effective = Object.fromEntries(roles.map(key => [key, { ...defaults, ...next.roles[key] }]))
+    // 保留旧文件里的 service_tier，派发只取模型与推理强度。
+    const effective = {}
+    for (const key of roles) {
+      const { model, reasoning_effort } = { ...defaults, ...next.roles[key] }
+      effective[key] = { model, reasoning_effort }
+    }
     return console.log(JSON.stringify({ revision, roles: effective }))
   }
 

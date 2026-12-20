@@ -1,5 +1,5 @@
-## Check service tier separately
+## Follow the Codex service tier
 
-Check whether `spawn_agent` actually exposes `service_tier`. A model listing can advertise tiers even when the tool cannot set one. Omit the field unless the user authorizes the tier and both model and tool support it. Never change global settings or infer a tier from a model suffix, reasoning effort or response time.
+Leave speed selection to Codex. Omit `service_tier` on every dispatch, even if the tool supports it. Do not offer speed choices in setup, change native settings or translate a Cursor `-fast` suffix. Preserve legacy tier values in stored preferences and ignore them for dispatch.
 
-If unavailable, report the limitation and proceed with host defaults only when acceptable. A child request can inherit a parent tier even with no override. Distinguish the requested tier from any observed request value and report missing evidence as unverified. A request alone cannot confirm delivered service or billing.
+The host may apply a tier to the child. Omission does not force Standard. A request alone cannot confirm delivered service or billing.

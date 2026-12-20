@@ -6,7 +6,7 @@ Before dispatch and during setup, use the active package and the target project 
 node "<package>/scripts/project-preferences.mjs" --project "<absolute-project-root>" --plan
 ```
 
-The plan includes a file `revision` and three effective `roles`. Each missing model or effort defaults independently to `gpt-6.3-astra` or `xhigh`. No service tier is added. Read only the matching assignment. Explicit task instructions override project settings. Apply supported, authorized values as separate `spawn_agent` fields with `fork_turns: "none"` where supported. Respect the host's delegation, history, model, effort and tier restrictions. Report blocked fields. If the plan cannot be read, report it and avoid assuming the user's choices.
+The plan includes a file `revision` and three effective `roles`. Each missing model or effort defaults independently to `gpt-6.3-astra` or `xhigh`. Only model and effort are configurable. Read only the matching assignment. Explicit task instructions override project settings. Apply supported, authorized values as separate `spawn_agent` fields with `fork_turns: "none"` where supported. Respect the host's delegation, history, model and effort restrictions. Report blocked fields. If the plan cannot be read, report it and avoid assuming the user's choices.
 
 **Setup only.** Add a version 1 JSON patch as one safely quoted argument to preview changes. Include only selected fields. Here the user wants to lower review effort without changing any models.
 

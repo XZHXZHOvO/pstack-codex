@@ -138,6 +138,9 @@ export function buildSkills(root, next, skills) {
     'After [project setup](./01-setup.md), explicitly start each new task with `$pstack-codex:poteto-mode` and describe your goal. The workflow supplies the playbook.')
   updateGuide('04-design.md', /^The panel comes from .*$/m,
     'Use the current project preferences and confirm that the host supports any requested diversity. Ask for more candidates when the decision matters, fewer when it does not.')
+  updateGuide('06-verify-and-ship.md', /^Apps change, and feature maps .*$/m,
+    'Run this check once first. Only if the user requests recurring independent checks, follow [Standalone project runs](../harness/codex.md#standalone-project-runs). A scheduled check needs separate authorization for publishing changes.')
+  updateGuide('06-verify-and-ship.md', /^\/maintain-verification-skill$/m, '$pstack-codex:maintain-verification-skill')
   updateGuide('10-recipes-and-pitfalls.md', /^- \*\*Treating `auto` as a model slug.*$/m,
     '- **Using a model alias.** Use [project setup](./01-setup.md) to select a supported Codex model and effort for each assignment. Check the actual host permissions before dispatch.')
 }

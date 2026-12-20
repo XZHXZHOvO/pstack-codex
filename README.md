@@ -50,6 +50,8 @@ enabled = true
 
 ## 定时任务
 
+[Cron](adapter/docs/harness/parts/23-cron.md) 每次在指定项目中开始独立会话。例如“每周一上午九点，在这个项目单独检查上周的失败测试，只在任务结果中报告，持续到我取消”。每次都重新检查项目和 setup 状态。
+
 只有用户明确要求定时执行时，主 Agent 才按[调度规则](adapter/docs/harness/parts/23-automation.md)使用 Codex 的本地定时工具。安装插件、运行 setup 或执行普通 Playbook 都不会自动创建计划。工具不可用时仅说明限制。可在客户端的定时任务页面查看、暂停或取消。处理本地文件时需要电脑开机且应用运行。
 
 - [Heartbeat](adapter/docs/harness/parts/23-heartbeat.md) 回到当前会话。例如“每 15 分钟回来检查这次 CI，全部通过或今天 18 点就停止”。只说“盯到 CI 结束”时，在当前任务中跟进，不创建计划。

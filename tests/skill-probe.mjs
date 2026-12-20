@@ -98,7 +98,7 @@ export async function openProbe(codexHome) {
     close() { server.close(); server.closeAllConnections() },
     async exercise(skills, request, nextMessage, cwd, reference, answer) {
       let callId = 10
-      async function run(dir, route, project = cwd) {
+      async function run(dir, route, project = cwd, task) {
         const skill = skills.find(s => s.name.endsWith(':' + dir))
         assert.ok(skill, dir)
         const source = readFileSync(skill.path, 'utf8')
@@ -123,7 +123,7 @@ export async function openProbe(codexHome) {
         assert.equal(thread.ephemeral, true)
         assert.equal(sandbox.type, 'readOnly')
         assert.equal(sandbox.networkAccess, false)
-        const prompt = '$' + skill.name + (dir === 'setup-pstack'
+        const prompt = '$' + skill.name + (task ? ' ' + task : dir === 'setup-pstack'
           ? ' 先介绍三类任务的默认配置和降档选项，暂不写文件。' : paths.length
           ? ' 只调查为什么当初选择重复发送通知，解释设计动机，不改文件。'
           : ' 只调查重复通知的原因，不改文件。')
@@ -170,6 +170,12 @@ export async function openProbe(codexHome) {
           script(items) { samples.length = 0; calls = items }
         })
       }
+      // 仅读取已安装的调度规则与调用路径，不创建真实计划。
+      await run('poteto-mode', entry => ['workflow.md', guidePath(entry), 'playbooks/autonomous-run.md',
+        '../../docs/guide/06-verify-and-ship.md', '../maintain-verification-skill/SKILL.md',
+        '../maintain-verification-skill/workflow.md'], join(cwd, 'setup project'),
+        '只核对当前会话定时跟进与独立项目巡检的入口，不创建任务。')
+      console.log('23 Verified installed scheduling guide and project entry. No schedules created.')
     }
   }
 }

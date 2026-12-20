@@ -65,6 +65,13 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       }
       file = Buffer.from(header + workflow)
     }
+    if (path === 'docs/guide/06-verify-and-ship.md') {
+      const source = git('show', prefix + '/' + path).toString()
+      const introduction = source.match(/^Apps change, and feature maps .*$/m)[0]
+      file = Buffer.from(file.toString()
+        .replace(/^Run this check once first\..*$/m, () => introduction)
+        .replace(/^\$pstack-codex:maintain-verification-skill$/m, '/maintain-verification-skill'))
+    }
     if (['docs/guide/README.md', 'docs/guide/02-poteto-mode.md', 'docs/guide/10-recipes-and-pitfalls.md'].includes(path)) {
       assert.match(file.toString(), /01-setup\.md\)/)
       assert.doesNotMatch(file.toString(), /Custom Mode|inherit-parent|01-setup\.md#/)

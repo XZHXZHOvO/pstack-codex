@@ -176,6 +176,10 @@ export async function openProbe(codexHome) {
         '../maintain-verification-skill/workflow.md'], join(cwd, 'setup project'),
         '只核对当前会话定时跟进与独立项目巡检的入口，不创建任务。')
       console.log('23 Verified installed scheduling guide and project entry. No schedules created.')
+      await run('poteto-mode', entry => ['workflow.md', guidePath(entry), 'playbooks/opening-a-pr.md',
+        'playbooks/babysit.md', 'references/bugbot-triage.md'], join(cwd, 'setup project'),
+        '只检查 PR 工作流的安装内容，不访问远端或执行 PR 操作。')
+      console.log('24 Verified installed PR workflow and playbooks. Read-only, no remote writes.')
     }
   }
 }

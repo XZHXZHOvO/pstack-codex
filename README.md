@@ -56,6 +56,12 @@ enabled = true
 
 - [Heartbeat](adapter/docs/harness/parts/23-heartbeat.md) 回到当前会话。例如“每 15 分钟回来检查这次 CI，全部通过或今天 18 点就停止”。只说“盯到 CI 结束”时，在当前任务中跟进，不创建计划。
 
+## GitHub PR
+
+在已完成 setup 的项目中使用 `$pstack-codex:poteto-mode`，带上仓库和 PR 链接，说明要检查一次、准备或创建 PR，还是持续跟进。只问状态时只读一次。需要定时跟进时明确间隔与结束条件。创建 PR 不会开启监控，跟进到满足合并条件即停止。
+
+优先使用 GitHub 插件。缺少某项能力时才考虑已安装并登录的 `gh`。按[操作范围](adapter/docs/harness/parts/24-access.md)分别核实推送、开 PR、回复、解决讨论和重跑 CI 的授权。不会自动安装 Bun 或启动上游监控脚本。
+
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
@@ -164,6 +170,6 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 ## 验证范围
 
-上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。定时任务依赖客户端提供的工具，测试不注册真实计划。插件未接入远程执行、云端 Agent、Benny、PR 操作和历史读取。
+上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。定时任务依赖客户端提供的工具，测试不注册真实计划，不执行远端 PR 写操作。插件未接入远程执行、云端 Agent、Benny、自动合并和历史读取。
 
 Arena 只检查一次当前会话可用的模型。若有已获授权的模型，且能确认它与主 Agent 的模型来自不同厂商，就请它作为只读裁判评分。没有合适的模型或裁判执行失败时，主 Agent 继续独立评选、合并和验证，在结果中简记跳过。插件不会为此接入新厂商。

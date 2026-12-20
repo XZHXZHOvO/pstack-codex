@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Keep frontmatter discoverable. Only the setup entry carries a workflow before initialization.
@@ -48,8 +48,13 @@ function adaptWorkflow(name, body) {
   if (name === 'poteto-mode') {
     body = replace(body, /\*\*Use `subagent_type:[\s\S]+?(?=You own every subagent)/,
       'Follow the Codex guide for delegation, model selection and effort. Use the project settings returned by `--ready` for implementation, review or worker. Respect the user’s scope and host permissions. Use poteto-agent for direct playbook delegates and the specified workflow role for routed skills.\n\n')
+    body = replace(body, /^- PR status → .*$/m,
+      '- PR status, diff or review → a single read-only check under [PR permissions](../../docs/harness/codex.md#pr-permissions). For creation use **Opening a PR**. For ongoing PR work use **Babysit**.')
+    body = replace(body, /^## Playbooks$/m,
+      '## Playbooks\n\nThe index includes upstream files. Do not route to Shipping. Hand off at merge readiness.')
+    body = replace(body, /^\*\*Just do it\.\*\* .*$/m,
+      '**Proceed within scope.** Use available tools for authorized work. A workflow cannot grant permission to publish changes, contact others or start scheduled work.')
     return body.replace('Task subagent', 'Codex subagent').replace('the todolist tool', 'the Codex task list')
-      .replace("the **Babysit** playbook, not Cursor's built-in babysit skill", 'the bundled **Babysit** playbook')
   }
   if (name === 'swarm') {
     body = replace(body, /^3\. Pick the worker model .*$/m,
@@ -117,8 +122,13 @@ export function buildSkills(root, next, skills) {
   }
 
   const books = join(next, 'skills/poteto-mode/playbooks')
+  const overrides = join(root, 'adapter/skills/poteto-mode/playbooks')
   for (const file of readdirSync(books).filter(f => f.endsWith('.md'))) {
     const path = join(books, file)
+    if (existsSync(join(overrides, file))) {
+      copyFileSync(join(overrides, file), path)
+      continue
+    }
     const text = readFileSync(path, 'utf8')
     const mapped = text.replace(/using your configured [a-z-]+ model \(default `claude-opus-5-5-xhigh-fast`\)/g,
       'using the project implementation preference')
@@ -141,6 +151,12 @@ export function buildSkills(root, next, skills) {
   updateGuide('06-verify-and-ship.md', /^Apps change, and feature maps .*$/m,
     'Run this check once first. Only if the user requests recurring independent checks, follow [Standalone project runs](../harness/codex.md#standalone-project-runs). A scheduled check needs separate authorization for publishing changes.')
   updateGuide('06-verify-and-ship.md', /^\/maintain-verification-skill$/m, '$pstack-codex:maintain-verification-skill')
+  updateGuide('06-verify-and-ship.md', /^The \[Opening a PR playbook\].*$/m,
+    'The [Opening a PR playbook](../../skills/poteto-mode/playbooks/opening-a-pr.md) prepares a short description and verification evidence. Follow [PR permissions](../harness/codex.md#pr-permissions) before pushing or opening anything. Opening a PR does not start monitoring.')
+  updateGuide('06-verify-and-ship.md', /^Babysit watches the PR, .*$/m,
+    'Babysit checks conflicts, review threads and CI in order. For one read-only report, use check mode. For recurring follow-ups in this chat, request a schedule and a stop condition. Specify which actions are authorized.')
+  updateGuide('06-verify-and-ship.md', /^## Land the stack with Shipping\n[\s\S]*?(?=^Next: )/m,
+    'The Codex workflow ends at the handoff. Shipping is outside its scope.\n\n')
   updateGuide('10-recipes-and-pitfalls.md', /^- \*\*Treating `auto` as a model slug.*$/m,
     '- **Using a model alias.** Use [project setup](./01-setup.md) to select a supported Codex model and effort for each assignment. Check the actual host permissions before dispatch.')
 }

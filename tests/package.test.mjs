@@ -45,7 +45,9 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
     const hash = modeAndHash.split(' ')[2]
     let file = readFileSync(join(pkg, path))
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
-    if (skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
+    const prOverride = /^skills\/poteto-mode\/playbooks\/(opening-a-pr|babysit)\.md$/.test(path) &&
+      existsSync(join(root, 'adapter', path))
+    if (prOverride || skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
       assert.deepEqual(file, readFileSync(join(root, 'adapter', path)))
       continue
     }
@@ -69,6 +71,10 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       const source = git('show', prefix + '/' + path).toString()
       const introduction = source.match(/^Apps change, and feature maps .*$/m)[0]
       file = Buffer.from(file.toString()
+        .replace(/^The \[Opening a PR playbook\].*$/m, () => source.match(/^The \[Opening a PR playbook\].*$/m)[0])
+        .replace(/^Babysit checks conflicts, .*$/m, () => source.match(/^Babysit watches the PR, .*$/m)[0])
+        .replace(/^The Codex workflow ends at the handoff\..*\n\n/m,
+          () => source.match(/^## Land the stack with Shipping\n[\s\S]*?(?=^Next: )/m)[0])
         .replace(/^Run this check once first\..*$/m, () => introduction)
         .replace(/^\$pstack-codex:maintain-verification-skill$/m, '/maintain-verification-skill'))
     }
@@ -100,6 +106,19 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
     const actual = createHash('sha1').update('blob ' + file.length + '\0').update(file).digest('hex')
     assert.equal(actual, hash, path)
   }
+})
+
+test('PR 查询默认只读，创建和跟进分开授权，工作流不自动进入 Shipping', () => {
+  const entry = active('skills/poteto-mode/workflow.md')
+  assert.match(entry, /PR status.*single read-only check.*Opening a PR.*Babysit/)
+  assert.doesNotMatch(entry, /external actions .*proceed without asking|Landing a green stack/)
+  assert.match(entry, /Do not route to Shipping/)
+  const guide = active('docs/harness/codex.md')
+  assert.match(guide, /## PR permissions[\s\S]+No automatic merge/)
+  assert.match(guide, /Never bootstrap the upstream watcher/)
+  const page = active('docs/guide/06-verify-and-ship.md')
+  assert.match(page, /codex\.md#pr-permissions/)
+  assert.doesNotMatch(page, /with a bundled watcher|opens the PR ready|land the stack/i)
 })
 
 test('Arena 只检查一次跨厂商裁判，跳过时保留主 Agent 的选择、合并和验证', () => {

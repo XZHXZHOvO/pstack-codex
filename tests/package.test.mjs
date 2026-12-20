@@ -31,7 +31,8 @@ test('独立命名，只有 Codex 原生清单，保留许可', () => {
 })
 
 const guided = [
-  'arena', 'automate-me', 'figure-it-out', 'how', 'interrogate', 'ketchup',
+  'arena', 'automate-me', 'create-formal-verification-skill', 'create-verification-skill',
+  'figure-it-out', 'how', 'interrogate', 'ketchup',
   'maintain-verification-skill', 'no-comments', 'poteto-help', 'poteto-mode',
   'principle-build-the-lever', 'principle-guard-the-context-window',
   'recall', 'setup-pstack', 'show-me-your-work', 'swarm'
@@ -73,11 +74,21 @@ test('60 个 Skill 与固定提交同名，去掉适配提示和 setup 描述后
 })
 
 test('单一映射、两份角色和项目安装脚本随包分发', () => {
-  for (const path of ['docs/harness/codex.md', 'scripts/install-agents.mjs',
+  const scripts = readdirSync(join(root, 'adapter/scripts')).filter(f => f.endsWith('.mjs'))
+  assert.ok(scripts.includes('install-agents.mjs'))
+  for (const path of [...scripts.map(f => 'scripts/' + f),
     'templates/agents/poteto-agent.toml', 'templates/agents/comment-sicko.toml']) {
     assert.deepEqual(readFileSync(join(pkg, path)), readFileSync(join(root, 'adapter', path)))
   }
   const guide = readFileSync(join(pkg, 'docs/harness/codex.md'), 'utf8')
+  const src = join(root, 'adapter/docs/harness')
+  const parts = join(src, 'parts')
+  const base = readFileSync(join(src, 'codex.md'), 'utf8').trim()
+  assert.ok(guide.includes(base), 'Missing base guide')
+  for (const file of existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')) : []) {
+    const body = readFileSync(join(parts, file), 'utf8').trim()
+    assert.equal(guide.split(body).length, 2, file)
+  }
   const entry = readFileSync(join(pkg, 'skills/poteto-mode/SKILL.md'), 'utf8')
   assert.ok(guide.includes('(../../skills/poteto-mode/SKILL.md#subagents)'))
   assert.match(entry, /## Subagents\n[\s\S]+\*\*Fresh subagents by default\.\*\*/)

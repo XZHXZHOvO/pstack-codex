@@ -24,7 +24,7 @@ const manifest = {
 }
 
 // 只加入口指引。Task 的调用参数与回退规则在同一份说明里维护。
-const usesDelegation = /\bTask\b|\b[Ss]pawn\b|\b[Ss]ubagents?\b|subagent_type|generalPurpose|pstack-models\.mdc|poteto-agent|comment-sicko/
+const usesDelegation = /\bTask\b|\b[Ss]pawn\b|\b[Ss]ubagents?\b|ask the user|subagent_type|generalPurpose|pstack-models\.mdc|poteto-agent|comment-sicko/
 function adaptSkill(path, name) {
   let text = readFileSync(path, 'utf8')
   if (!usesDelegation.test(text)) return
@@ -39,6 +39,20 @@ function adaptSkill(path, name) {
   writeFileSync(path, text.replace(/^# .+$/m, title => title + '\n\n' + note))
 }
 
+// 独立维护各项适配，安装包始终只有一份工具映射。
+function buildGuide(next) {
+  const source = join(root, 'adapter/docs/harness')
+  const parts = join(source, 'parts')
+  const files = existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')).sort() : []
+  const sections = [
+    readFileSync(join(source, 'codex.md'), 'utf8'),
+    ...files.map(file => readFileSync(join(parts, file), 'utf8'))
+  ]
+  const dest = join(next, 'docs/harness')
+  mkdirSync(dest, { recursive: true })
+  writeFileSync(join(dest, 'codex.md'), sections.map(s => s.trim()).join('\n\n') + '\n')
+}
+
 if (existsSync(target) && !existsSync(join(target, marker))) throw Error('Not a generated directory: ' + target)
 const stage = mkdtempSync(join(root, '.build-'))
 try {
@@ -48,7 +62,9 @@ try {
   execFileSync('tar', ['-xf', '-', '-C', next], { input: archive })
   const skills = readdirSync(join(next, 'skills')).filter(d => existsSync(join(next,'skills',d,'SKILL.md')))
   if (skills.length !== lock.skillCount || !skills.includes('poteto-mode')) throw Error('Unexpected skill inventory')
-  for (const file of ['docs/harness/codex.md', 'scripts/install-agents.mjs',
+  buildGuide(next)
+  const scripts = readdirSync(join(root, 'adapter/scripts')).filter(file => file.endsWith('.mjs'))
+  for (const file of [...scripts.map(file => 'scripts/' + file),
     'templates/agents/poteto-agent.toml', 'templates/agents/comment-sicko.toml']) {
     const dest = join(next, file)
     mkdirSync(dirname(dest), { recursive: true })

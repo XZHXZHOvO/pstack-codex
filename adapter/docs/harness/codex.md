@@ -1,6 +1,6 @@
 # pstack-codex · xzh
 
-Use this guide for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
+Read this entire guide, continuing after any truncated output. Use it for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
 
 ## Read the next step
 
@@ -16,7 +16,7 @@ When the user invokes `$pstack-codex:setup-pstack` to initialize a project, use 
 
 1. Identify the intended project root from the request and workspace. Use the repository root for the current repository. Resolve any ambiguity about the target before writing.
 2. Run `node "<package>/scripts/install-agents.mjs" --project "<absolute-project-root>"`, substituting both absolute paths. Report created, unchanged and conflicting files. Never replace a conflicting role. Check the role list in a fresh trusted session before claiming registration.
-3. Stop after the report. Model preferences are outside this setup step. Existing sessions may need the fallback below.
+3. For explicitly requested preferences, follow “Optional project preferences” in this guide if present. If absent, report unavailable. Stop after the setup report. Existing sessions may need the role fallback below.
 
 ## Delegation
 

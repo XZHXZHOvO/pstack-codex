@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
+
+const guide = '../../docs/harness/codex.md'
 
 function guidePath(entry) {
-  const guide = entry.match(/\[[^\]\n]*\]\(([^()\n]*codex\.md)\)/)?.[1]
-  assert.equal(guide, '../../docs/harness/codex.md', 'Missing or incorrect Codex guide link')
+  const link = entry.match(/\[[^\]\n]*\]\(([^()\n]*codex\.md)\)/)?.[1]
+  assert.equal(link, guide, 'Missing or incorrect Codex guide link')
   return guide
 }
 
@@ -16,7 +18,28 @@ function investigation(entry) {
     '../why/SKILL.md', '../why/workflow.md', '../unslop/SKILL.md', '../unslop/workflow.md']
 }
 
-// 按完整行分段，避免某些客户端对单次工具回传的长度限制。
+// 只采用已安装入口的行号。文件名由探针指定，绝不直接执行 Markdown 中的命令。
+function entrySegments(entry, workdir, path) {
+  const file = join(workdir, path)
+  const target = relative(join(workdir, '../..'), file)
+  const count = readFileSync(file, 'utf8').match(/[^\n]*\n|[^\n]+$/g).length
+  const parts = []
+  let next = 1
+  for (const line of entry.split('\n')) {
+    if (!line.includes('<package>/' + target)) continue
+    const range = /^sed -n '([1-9]\d*),([1-9]\d*)p' "<package>\/([^"]+)"$/.exec(line)
+    assert.equal(range?.[3], target, 'Invalid read command: ' + line)
+    const first = Number(range[1]), last = Number(range[2])
+    assert.equal(first, next, line)
+    assert.ok(last >= first && last <= count, line)
+    parts.push({ path, cmd: `sed -n '${first},${last}p' "${path}"` })
+    next = last + 1
+  }
+  assert.equal(next, count + 1, 'Incomplete entry ranges: ' + path)
+  return parts
+}
+
+// 入口没有指定行号的其他参考文件按完整行分段。
 function segments(workdir, path) {
   const file = readFileSync(join(workdir, path), 'utf8')
   if (Buffer.byteLength(file) <= 7000) return [{ path, cmd: 'cat ' + path }]
@@ -64,7 +87,7 @@ function verifyRead(workdir, dir, path, body) {
 
 export async function openProbe(codexHome) {
   const samples = []
-  let calls = []
+  let nextCall
   const server = createServer(async (req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/responses') {
       res.writeHead(404).end()
@@ -74,7 +97,7 @@ export async function openProbe(codexHome) {
       const chunks = []
       for await (const piece of req) chunks.push(piece)
       const payload = JSON.parse(Buffer.concat(chunks))
-      const item = calls[samples.length] ?? {id: 'stub', role: 'assistant', type: 'message',
+      const item = nextCall?.(payload) ?? {id: 'stub', role: 'assistant', type: 'message',
         content: [{type: 'output_text', text: 'Local protocol probe only.'}]}
       samples.push(payload)
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
@@ -106,15 +129,30 @@ export async function openProbe(codexHome) {
         samples.length = 0
         const workdir = dirname(skill.path)
         const reads = paths.flatMap(path => {
+          if (path === guide) return entrySegments(source, workdir, path)
           if (!path.endsWith('workflow.md')) return segments(workdir, path)
           const name = path === 'workflow.md' ? dir : path.split('/')[1]
           const root = "'" + project.replaceAll("'", "'\\''") + "'"
           return [{ path, cmd: 'node ../../scripts/project-preferences.mjs --project ' + root + ' --open ' + name }]
         })
-        calls = reads.map(({ cmd }, index) => ({
+        // 强制缩小 --open 的单次回传上限，仅在实际截断时才发出后续读取。
+        const clipOpen = dir === 'statechart' && paths.length > 0
+        if (clipOpen) {
+          assert.match(reads[0].cmd, / --open statechart$/)
+          reads[0].max_output_tokens = 512
+          reads.push(...entrySegments(source, workdir, 'workflow.md'))
+        }
+        const calls = reads.map(({ cmd, max_output_tokens }, index) => ({
           type: 'function_call', id: 'fc_' + index, name: 'exec_command', call_id: 'read_' + (index + 1),
-          arguments: JSON.stringify({ cmd, workdir, login: false })
+          arguments: JSON.stringify({ cmd, workdir, login: false, max_output_tokens })
         }))
+        nextCall = payload => {
+          if (clipOpen && samples.length === 1) {
+            const output = payload.input.at(-1)?.output ?? ''
+            if (!output.includes('\nProcess exited with code 0\n') || !output.includes('\nWarning: truncated output')) return
+          }
+          return calls[samples.length]
+        }
         const { thread, sandbox } = await request(callId++, 'thread/start', {
           cwd: project, modelProvider: 'local_probe', model: 'gpt-5.4',
           ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never'
@@ -138,6 +176,10 @@ export async function openProbe(codexHome) {
             break
           }
         }
+        if (clipOpen) {
+          const clipped = readResult(samples[0], samples[1], calls[0], 'workflow.md')
+          assert.match(clipped, /…[1-9]\d* (?:tokens|chars) truncated…/)
+        }
         assert.equal(samples.length, 1 + reads.length, 'Expected one initial request and one per read')
         const texts = samples[0].input.flatMap(m => Array.isArray(m.content) ? m.content.map(v => v.text || '') : [])
         assert.ok(texts.includes(prompt))
@@ -153,6 +195,7 @@ export async function openProbe(codexHome) {
         if (!reference) assert.ok(complete, 'Skill body truncated: ' + dir)
         const bodies = new Map()
         reads.forEach(({ path }, i) => {
+          if (clipOpen && i === 0) return
           const part = readResult(samples[i], samples[i + 1], calls[i], path)
           bodies.set(path, (bodies.get(path) ?? '') + part)
         })
@@ -167,9 +210,12 @@ export async function openProbe(codexHome) {
         const { probeWorkflow } = await import('./' + file)
         await probeWorkflow({ request, nextMessage, answer, cwd, samples, skills,
           investigate: project => run('poteto-mode', investigation, project),
-          script(items) { samples.length = 0; calls = items }
+          script(items) { samples.length = 0; nextCall = () => items[samples.length] }
         })
       }
+      await run('statechart', entry => ['workflow.md', guidePath(entry)], join(cwd, 'setup project'),
+        '只验证工作流截断后的分段补读，不运行模型检查。')
+      console.log('Verified statechart recovery after truncated --open.')
       // 仅读取已安装的调度规则与调用路径，不创建真实计划。
       await run('poteto-mode', entry => ['workflow.md', guidePath(entry), 'playbooks/autonomous-run.md',
         '../../docs/guide/06-verify-and-ship.md', '../maintain-verification-skill/SKILL.md',

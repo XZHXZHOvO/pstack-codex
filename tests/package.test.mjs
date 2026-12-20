@@ -34,6 +34,31 @@ const active = path => readFileSync(join(pkg, path), 'utf8')
 const mapped = ['poteto-mode', 'poteto-help', 'swarm', 'arena', 'interrogate']
 const changedBooks = ['feature', 'refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'eval']
 
+test('入口在注入上限内，按入口命令逐段还原整个映射表和长工作流', () => {
+  const guide = 'docs/harness/codex.md'
+  for (const name of readdirSync(join(pkg, 'skills'))) {
+    const entry = active('skills/' + name + '/SKILL.md')
+    assert.ok(Buffer.byteLength(entry) < 8000, name)
+    if (name === 'setup-pstack') continue
+    const workflow = 'skills/' + name + '/workflow.md'
+    const commands = [...entry.matchAll(/^sed -n '(\d+),(\d+)p' "<package>\/([^"]+)"$/gm)]
+    for (const path of [guide, workflow]) {
+      const source = active(path)
+      if (path === workflow && Buffer.byteLength(source) <= 7000) continue
+      const lines = source.match(/[^\n]*\n|[^\n]+$/g)
+      let next = 1
+      for (const [, from, to, file] of commands) {
+        if (file !== path) continue
+        assert.equal(+from, next, name)
+        assert.ok(+to >= next && +to <= lines.length, path)
+        assert.ok(Buffer.byteLength(lines.slice(next - 1, +to).join('')) <= 7000, path)
+        next = +to + 1
+      }
+      assert.equal(next, lines.length + 1, name + ' ' + path)
+    }
+  }
+})
+
 test('60 个入口保留技能清单，除 setup 全部先检查当前项目，其他上游文件逐字节核对', () => {
   const prefix = lock.commit + ':pstack'
   const expected = git('ls-tree', '-r', prefix, '--', 'skills', 'docs/guide').toString().trim().split('\n')

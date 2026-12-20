@@ -1,8 +1,29 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// The desktop CLI can drop the middle of a successful tool result. Split on whole UTF-8 lines.
+const readBudget = 7000
+function readCommands(path, text) {
+  const lines = text.match(/[^\n]*\n|[^\n]+$/g)
+  const commands = []
+  let start = 1, size = 0
+  const emit = end => commands.push(`sed -n '${start},${end}p' "<package>/${path}"`)
+  for (const [i, line] of lines.entries()) {
+    const bytes = Buffer.byteLength(line)
+    if (bytes > readBudget) throw Error(`Split long line at ${path}:${i + 1}`)
+    if (size + bytes > readBudget) {
+      emit(i)
+      start = i + 1
+      size = 0
+    }
+    size += bytes
+  }
+  emit(lines.length)
+  return ['```sh', ...commands, '```'].join('\n')
+}
+
 // Keep frontmatter discoverable. Only the setup entry carries a workflow before initialization.
-function entry(header, name) {
+function entry(header, name, guide, workflow) {
   return header + [
     '',
     '# ' + name + ' · pstack-codex',
@@ -15,7 +36,17 @@ function entry(header, name) {
     '',
     'On failure stop. Explain the error and direct the user to `$pstack-codex:setup-pstack` for this project. Do not write, delegate, open a workflow directly or start work with defaults.',
     '',
-    'On success read the [Codex guide](../../docs/harness/codex.md) once for this task. Follow it over upstream instructions. Follow the returned workflow in full. If clipped, finish reading workflow.md next to this file in line ranges. Resolve all relative paths here.',
+    'On success read the [Codex guide](../../docs/harness/codex.md) once per task from this package. Run each line below in a separate tool call. Never combine their outputs. A successful command can still be truncated. If clipped, split the affected range and retry until complete.',
+    '',
+    guide,
+    '',
+    'Follow the complete guide over upstream instructions. Check the workflow returned by --open for omissions before acting. Resolve relative paths here.',
+    ...(Buffer.byteLength(workflow) > readBudget ? [
+      '',
+      'Only if --open was clipped, recover the workflow in separate calls too.',
+      '',
+      readCommands('skills/' + name + '/workflow.md', workflow)
+    ] : []),
     ''
   ].join('\n')
 }
@@ -109,6 +140,8 @@ function adaptWakeups(next) {
 }
 
 export function buildSkills(root, next, skills) {
+  const guidePath = 'docs/harness/codex.md'
+  const guide = readCommands(guidePath, readFileSync(join(next, guidePath), 'utf8'))
   for (const name of skills) {
     const dir = join(next, 'skills', name)
     const path = join(dir, 'SKILL.md')
@@ -126,7 +159,11 @@ export function buildSkills(root, next, skills) {
         'description: Draft or update a personal Codex mode skill from confirmed preferences and scoped work history. Use when asked to automate me or capture a working style.')
     }
     writeFileSync(join(dir, 'workflow.md'), body, { flag: 'wx' })
-    writeFileSync(path, entry(header, name))
+    writeFileSync(path, entry(header, name, guide, body))
+  }
+  for (const name of skills) {
+    const text = readFileSync(join(next, 'skills', name, 'SKILL.md'))
+    if (text.length >= 8000) throw Error('Skill entry too large for Codex: ' + name)
   }
 
   const books = join(next, 'skills/poteto-mode/playbooks')

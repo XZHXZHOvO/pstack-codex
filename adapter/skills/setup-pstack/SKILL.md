@@ -21,6 +21,8 @@ Read the returned `initialized`, `revision` and three effective roles. Missing o
 
 Show the target project and a table of current choices. Explain implementation (writing or fixing code), review (independent checks) and worker (other tasks such as collecting examples). The default for all three is GPT-6.3 Astra with `xhigh`. Changing models selects another model. Lowering effort asks the same model to spend less reasoning. Speed stays with Codex.
 
+Show the project's `update_plan.enabled` value from the preview. Null means unset. Setup enables the native execution checklist in `.codex/config.toml` by default. Include that write in the confirmation. If explicitly false, describe the change and obtain a clear choice to enable it or keep it off. For an already initialized project without a setting, offer the upgrade on a general setup run. A request to edit only preferences leaves config.toml alone.
+
 For first use, explain that confirmation installs two project roles in `.codex/agents/` and records completion in `.codex/pstack.json`, even with defaults. Offer to initialize with the displayed choices, adjust review or worker, or customize any role. Include a way to cancel. On subsequent runs show saved choices and edit only the requested fields. Never ask users to write JSON.
 
 Use the available Codex question tool (`request_user_input` or `request_user_input_async`) when allowed in the current mode. Otherwise ask in chat. Reuse explicit answers. Keep partial answers and wait for missing decisions. Preview, cancellation, an unanswered question and a preselected option never authorize a write.
@@ -29,10 +31,10 @@ For changes, preview with `--plan '<patch>'`. A patch contains only selected fie
 
 ## Save and verify
 
-Substitute both absolute paths and the exact preview revision (including `missing` for first creation). Quote the JSON as one argument. For confirmed initialization or an explicit role repair run:
+Use both absolute paths and the two preview revisions (`revision` and `update_plan.revision`, each possibly `missing`). Use `keep` for the final argument to leave config.toml alone. Quote the JSON as one argument. For confirmed initialization, tool upgrade or explicit role repair run:
 
 ```sh
-node "<package>/scripts/project-preferences.mjs" --project "<project>" --setup "<revision>" '<patch>'
+node "<package>/scripts/project-preferences.mjs" --project "<project>" --setup "<revision>" '<patch>' "<config-revision>"
 ```
 
 For a confirmed preference edit on an initialized project use `--apply` instead of `--setup`. Do not reinstall roles for such an edit.
@@ -43,6 +45,6 @@ Codex may protect the project's `.codex` directory even with workspace write acc
 node "<package>/scripts/project-preferences.mjs" --project "<project>" --ready
 ```
 
-Compare all three roles to the preview and verify initialized is true. Return the effective settings and installed, updated or unchanged paths. Keep the SHA-256 receipts and any Previous JSON for undo. Confirm native role registration only in a fresh trusted session. Explain how to start `$pstack-codex:poteto-mode` and adjust settings later with `$pstack-codex:setup-pstack`. Stop here.
+Compare all three roles and the project checklist setting to the confirmed choices. Verify initialized is true. Return the effective settings and installed, updated or unchanged paths. Keep SHA-256, PlanUndo and Previous receipts for undo. Check tool and role availability in a fresh trusted session. Plan mode is for discussing proposals and rejects checklist updates. Use text there and when the tool is unavailable. Explain how to start `$pstack-codex:poteto-mode` and adjust settings later with `$pstack-codex:setup-pstack`. Stop here.
 
-On requested undo of an update use `--restore "<new-sha256>" '<previous-json>'` with the same helper and project. For a new installation remove only this run's Installed files with matching original paths and hashes, no links and no later edits. Keep preexisting files.
+On requested undo use `--restore-plan "<PlanUndo-token>"` for an updated config.toml and `--restore "<new-sha256>" '<previous-json>'` for updated preferences with the same helper and project. For a new installation remove only this run's Installed files with matching original paths and hashes, no links and no later edits. Keep preexisting files.

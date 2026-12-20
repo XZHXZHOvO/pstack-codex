@@ -49,7 +49,7 @@ try {
   if (skills.length !== lock.skillCount || !skills.includes('poteto-mode')) throw Error('Unexpected skill inventory')
   buildGuide(next)
   const scripts = readdirSync(join(root, 'adapter/scripts')).filter(file => file.endsWith('.mjs'))
-  for (const file of [...scripts.map(file => 'scripts/' + file),
+  for (const file of [...scripts.map(file => 'scripts/' + file), 'vendor/smol-toml.cjs',
     'templates/agents/poteto-agent.toml', 'templates/agents/comment-sicko.toml']) {
     const dest = join(next, file)
     mkdirSync(dirname(dest), { recursive: true })

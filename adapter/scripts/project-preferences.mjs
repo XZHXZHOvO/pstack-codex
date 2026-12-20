@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { enterConfig, installLocal, readLocal, updateLocal } from './project-files.mjs'
+import { planStatus, preparePlan, restorePlan } from './plan-config.mjs'
 
 const file = 'pstack.json'
 const roles = ['implementation', 'review', 'worker']
@@ -46,22 +47,32 @@ function merge(current, patch) {
 function run(flag, project, mode, ...args) {
   const write = ['--setup', '--apply', '--restore'].includes(mode)
   const open = mode === '--open'
+  const configRevision = mode === '--setup' && args.length === 3 ? args.pop() : undefined
+  if (configRevision !== undefined && !/^(?:missing|keep|[a-f0-9]{64})$/.test(configRevision)) {
+    throw Error('Invalid config.toml revision. Run --plan again.')
+  }
   const valid = mode === undefined || (mode === '--plan' && args.length <= 1) ||
+    (mode === '--restore-plan' && args.length === 1 && /^[a-f0-9]{64}\.[a-f0-9]{64}\.\d+\.\d+\.[05]$/.test(args[0])) ||
     (mode === '--ready' && args.length === 0) ||
     (open && args.length === 1 && /^[a-z0-9][a-z0-9-]*$/.test(args[0])) ||
     (mode === '--init' && args.length === 1) || (write && args.length === 2 &&
       (/^[a-f0-9]{64}$/.test(args[0]) || (mode !== '--restore' && args[0] === 'missing')))
   if (flag !== '--project' || !project || !valid) {
     throw Error('Usage: node scripts/project-preferences.mjs --project <absolute-project-directory> ' +
-      '[--ready | --open <skill> | --plan [<patch>] | --setup <revision> <patch> | ' +
+      '[--ready | --open <skill> | --plan [<patch>] | --setup <revision> <patch> [<config-revision>|keep] | --restore-plan <receipt> | ' +
       '--apply <revision> <patch> | --restore <revision> <json> | --init <json>]')
+  }
+  if (mode === '--restore-plan') {
+    if (!enterConfig(project)) throw Error('Missing project config.toml')
+    return restorePlan(args[0])
   }
   const input = args.length && !open ? parse(args.at(-1), mode, mode === '--restore') : { version: 1, roles: {} }
   if (mode !== '--restore' && Object.values(input.roles).some(role => 'service_tier' in role)) {
     throw Error('Invalid service_tier preference: Codex controls the service tier.')
   }
   const create = mode === '--init' || (write && args[0] === 'missing')
-  const bytes = enterConfig(project, { create }) && readLocal(file)
+  const inConfig = enterConfig(project, { create })
+  const bytes = inConfig && readLocal(file)
   const current = bytes ? parse(bytes, resolve(file), true) : { version: 1, roles: {} }
   if (!mode) return console.log(JSON.stringify(current))
   const initialized = current.initialized === true
@@ -83,13 +94,15 @@ function run(flag, project, mode, ...args) {
       const { model, reasoning_effort } = { ...defaults, ...next.roles[key] }
       effective[key] = { model, reasoning_effort }
     }
-    return console.log(JSON.stringify({ initialized, revision, roles: effective }))
+    return console.log(JSON.stringify({ initialized, revision, roles: effective, update_plan: planStatus(inConfig) }))
   }
 
   if (mode === '--setup') {
-    // 角色安装成功后才写入完成标记。失败时保留子进程给出的逐文件回执。
+    // 先检查配置冲突，角色和工具设置就绪后才写入完成标记。
+    const applyPlan = preparePlan(configRevision)
     const installer = fileURLToPath(new URL('./install-agents.mjs', import.meta.url))
     execFileSync(process.execPath, [installer, '--project', project], { stdio: 'inherit' })
+    applyPlan()
     next.initialized = true
   }
   const content = JSON.stringify(next, null, 2) + '\n'

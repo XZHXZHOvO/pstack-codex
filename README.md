@@ -29,13 +29,24 @@ codex plugin add pstack-codex@pstack-local
 | 评审 | 独立检查改动 | GPT-6.3 Astra | xhigh |
 | 杂任务 | 整理样本、收集信息 | GPT-6.3 Astra | xhigh |
 
-服务等级跟随 Codex 当前设置。插件只配置模型和推理强度，不切换速度。旧偏好里的 `service_tier` 会保留，派发时忽略。
+服务等级跟随 Codex 当前设置。子任务偏好只配置模型和推理强度，不切换速度。旧偏好里的 `service_tier` 会保留，派发时忽略。
 
 在[引导](adapter/skills/setup-pstack/SKILL.md)里确认之前，预览和取消都不会写文件。确认后安装两个项目角色，并在项目的 `.codex/pstack.json` 中记录 `initialized: true`。全部接受默认值也会建立这份记录。旧版项目保留已有选择，首次升级需重新确认一次。没有用户级偏好文件。
 
 即使可以写工作区，Codex 仍可能保护 `.codex/`。宿主可能另行要求授权写入。拒绝授权或安装失败时停止，按回执核对已写入的文件。完成设置后，想调整时再次运行同一个 Skill。例如“只把评审的推理强度降到 high，模型不变”。它会先展示变更，确认后只更新选中的字段。
 
-这些默认值用于 pstack-codex 派发的子任务。主会话和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
+这些默认值用于 pstack-codex 派发的子任务。主会话模型和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
+
+### 项目任务清单
+
+首次 setup 默认在项目的 `.codex/config.toml` 启用执行进度工具。已有项目可重新运行 setup 选择启用。向导会展示拟写入的设置，已有明确的 `false` 时可选择保留。只调模型或推理强度不会改这个文件。
+
+```toml
+[tools.update_plan]
+enabled = true
+```
+
+在新的受信任会话中使用默认模式执行任务，Agent 可通过 `update_plan` 更新清单。用 `/plan` 切换到 Plan 模式时，Agent 讨论方案、澄清选择并给出提案。此时宿主会拒绝执行进度更新，插件用文字列出步骤。回到默认模式后再按已确认的范围执行。工具可用性取决于客户端，清单不会自行启动任务。参见 [Codex 的工具开关](https://github.com/openai/codex/pull/41744) 和 [Plan 模式规则](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/plan.md#plan-mode-vs-update_plan-tool)。
 
 ## 从哪里开始读
 
@@ -74,7 +85,9 @@ node "$prefs" --project "$project" --plan '{"version":1,"roles":{"review":{"reas
 
 `implementation`、`review` 和 `worker` 分别用于实现、评审和其他委派。主 Agent 读取偏好并按当前权限和工具参数决策。文件只保存建议，不能授权换模型、购买服务或绕过限制。模型选择与项目角色注册相互独立。
 
-确认后，主 Agent 用 `--setup <revision> <patch>` 安装角色并记录完成状态，随后用 `--ready` 核对三类设置。首次创建时版本为 `missing`。保留展示值的补丁为 `{"version":1,"roles":{}}`。后续修改偏好用 `--apply <revision> <patch>`，无需重新安装角色。版本不符时停止。单独安装角色、旧的 `--init` 或仅写入偏好都无法完成初始化。
+确认后，主 Agent 用 `--setup <revision> <patch> <config-revision>` 安装角色、启用清单并记录完成状态，随后用 `--ready` 核对设置。两个版本取自预览的 `revision` 和 `update_plan.revision`，文件不存在时为 `missing`。最后一项传 `keep` 可保留项目工具设置。保留展示值的补丁为 `{"version":1,"roles":{}}`。后续修改偏好用 `--apply <revision> <patch>`，无需重新安装角色。版本不符时停止。单独安装角色、旧的 `--init` 或仅写入偏好都无法完成初始化。
+
+更新已有的 `config.toml` 后，保留 `PlanUndo` 后的回执。执行 `node "$prefs" --project "$project" --restore-plan "<回执>"` 可恢复原文。若文件后来被修改，撤销会停止。解析器使用随插件分发的 [smol-toml 1.9.1](adapter/vendor/README.md)，仅在验证其他配置项保持不变后写入。
 
 保留每次输出的路径和 SHA-256。撤销一次更新时，用 `--restore <更新后的SHA-256> <Previous中的JSON>` 恢复先前的配置值。撤销首次安装时，只移除本次标记为 `Installed` 且确认路径无链接、内容哈希仍匹配的文件。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
 
@@ -88,7 +101,7 @@ node "$prefs" --project "$project" --plan '{"version":1,"roles":{"review":{"reas
 | 14 规则范围 | 个人、项目、子目录、同级覆盖文件和另一仓库的隔离 | `tests/rules-probe.mjs` |
 | 15 项目设置 | 未初始化拦截、预览、取消、拒绝写入、重新授权、再次读取、派发及撤销保护 | `scripts/check.mjs`、`tests/15-setup-probe.mjs` 和单元测试 |
 | 16 用户交互 | 默认模式文字提问、计划模式工具、部分回答和改选 | `scripts/check.mjs` |
-| 17 任务跟踪 | 22 个 Playbook 和 3 个分阶段 Skill。缺少原生工具时保留文字清单，另测模拟宿主的两次更新 | `scripts/check.mjs` 和单元测试 |
+| 17 任务跟踪 | 22 个 Playbook、3 个分阶段 Skill，默认模式收到两次原生更新，Plan 模式明确拒绝并回退到文字 | `scripts/check.mjs` 和单元测试 |
 | 18 只读权限 | 临时项目的父子线程均能读取，追加与新建均应被拒绝 | `tests/18-readonly-probe.mjs` |
 | 19 外部依赖 | 检查干净安装与临时测试清单下三个外部 Skill 的可见性 | `tests/19-dependencies-probe.mjs` |
 
@@ -136,7 +149,7 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 | --- | --- | --- |
 | poteto-mode | 8000 / 11426 | 1073 / 1073 |
 | poteto-help | 8000 / 16148 | 999 / 999 |
-| setup-pstack | 8000 / 8939 | 4669 / 4669 |
+| setup-pstack | 8000 / 8939 | 5465 / 5465 |
 | statechart | 8000 / 13297 | 1092 / 1092 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。

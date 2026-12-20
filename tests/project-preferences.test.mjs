@@ -138,7 +138,8 @@ test('服务等级跟随 Codex，旧偏好可保留和撤销但不参与派发',
 test('首次引导可预览、改选和取消，未保存时三类都用 Astra xhigh', t => {
   const { project, config, read } = fixture(t)
   const plan = (...args) => JSON.parse(ok(read(project, '--plan', ...args)))
-  const initial = { initialized: false, revision: 'missing', roles: { implementation: full, review: full, worker: full } }
+  const initial = { initialized: false, revision: 'missing', update_plan: { enabled: null, revision: 'missing' },
+    roles: { implementation: full, review: full, worker: full } }
   assert.deepEqual(plan(), initial)
   const preview = plan(lowerReview)
   assert.deepEqual(preview.roles, { ...initial.roles, review: JSON.parse(lowerReview).roles.review })
@@ -190,15 +191,89 @@ test('选择全默认值仍完成初始化，角色冲突不写完成标记，�
   assert.equal(existsSync(file), false)
   fails(read(project, '--ready'), /setup-pstack/)
   rmSync(role)
-  assert.equal(ok(setup('missing')).match(/Installed /g).length, 3)
+  assert.equal(ok(setup('missing')).match(/Installed /g).length, 4)
   const saved = JSON.parse(ok(read(project, '--ready')))
   assert.deepEqual(saved.roles, { implementation: full, review: full, worker: full })
-  assert.equal(ok(setup(saved.revision)).match(/Unchanged /g).length, 3)
+  assert.equal(ok(setup(saved.revision)).match(/Unchanged /g).length, 4)
   const out = ok(read(project, '--apply', saved.revision, lowerReview))
   const updated = JSON.parse(ok(read(project, '--ready')))
   assert.deepEqual(updated.roles.review, JSON.parse(lowerReview).roles.review)
   ok(read(project, '--restore', updated.revision, out.match(/^Previous (.+)$/m)[1]))
   assert.deepEqual(JSON.parse(ok(read(project, '--ready'))), saved)
+})
+
+test('项目清单只改目标布尔值，保留注释、其他键和换行，回执可逐字节还原', t => {
+  const { project, config, read, home } = fixture(t)
+  mkdirSync(config)
+  const path = join(config, 'config.toml')
+  const run = (...args) => read(project, ...args)
+  const preview = () => JSON.parse(ok(run('--plan')))
+  for (const [source, expected] of [
+    ['# keep\nmodel = "x"', '# keep\nmodel = "x"\n[tools.update_plan]\nenabled = true\n'],
+    ['[tools.update_plan] # a\r\nenabled = false # b\r\n', '[tools.update_plan] # a\r\nenabled = true # b\r\n'],
+    ['tools.update_plan.enabled=false', 'tools.update_plan.enabled=true'],
+    ['[tools]\nupdate_plan = { enabled = false }', '[tools]\nupdate_plan = { enabled = true }'],
+    ['[tools.update_plan]\n# comment', '[tools.update_plan]\nenabled = true\n# comment'],
+    ['tools = { update_plan = {} }', 'tools = { update_plan = {enabled = true} }'],
+    ['note = """\nenabled = false\n"""\n[other]\nenabled=false\n[tools.update_plan]\nenabled=false',
+      'note = """\nenabled = false\n"""\n[other]\nenabled=false\n[tools.update_plan]\nenabled=true']
+  ]) {
+    writeFileSync(path, source)
+    const before = preview()
+    assert.equal(readFileSync(path, 'utf8'), source)
+    const out = ok(run('--setup', before.revision, JSON.stringify(defaults), before.update_plan.revision))
+    assert.equal(readFileSync(path, 'utf8'), expected)
+    assert.equal(preview().update_plan.enabled, true)
+    const receipt = out.match(/^PlanUndo (.+)$/m)[1]
+    ok(run('--restore-plan', receipt))
+    assert.equal(readFileSync(path, 'utf8'), source)
+    fails(run('--restore-plan', receipt), /Conflict/)
+  }
+  assert.deepEqual(readdirSync(home), [])
+})
+
+test('清单可选择保持关闭，普通偏好修改不动原设置，拒绝过期的预览和撤销', t => {
+  const { project, config, read } = fixture(t)
+  mkdirSync(config)
+  const path = join(config, 'config.toml')
+  const run = (...args) => read(project, ...args)
+  const preview = () => JSON.parse(ok(run('--plan')))
+  const original = '[tools.update_plan]\nenabled = false\n'
+  writeFileSync(path, original)
+  const before = preview()
+  assert.equal(before.update_plan.enabled, false)
+  const setup = (rev, choice) => run('--setup', rev, JSON.stringify(defaults), choice)
+  writeFileSync(path, original + '# new\n')
+  fails(setup('missing', before.update_plan.revision), /Conflict/)
+  assert.deepEqual(readdirSync(config), ['config.toml'])
+  ok(setup('missing', 'keep'))
+  ok(run('--apply', preview().revision, lowerReview))
+  assert.equal(preview().update_plan.enabled, false)
+  const ready = preview()
+  const receipt = ok(setup(ready.revision, ready.update_plan.revision)).match(/^PlanUndo (.+)$/m)[1]
+  assert.equal(preview().update_plan.enabled, true)
+  const later = readFileSync(path, 'utf8') + '# later\n'
+  writeFileSync(path, later)
+  fails(run('--restore-plan', receipt), /Conflict/)
+  assert.equal(readFileSync(path, 'utf8'), later)
+})
+
+test('不从项目链接读写工具配置，拒绝损坏的 TOML 且不回显内容', t => {
+  const { project, config, read, other } = fixture(t)
+  mkdirSync(config)
+  const path = join(config, 'config.toml')
+  const target = join(other, 'config.toml')
+  writeFileSync(target, 'model = "untouched"')
+  symlinkSync(target, path)
+  fails(read(project, '--plan'), /symlink/)
+  fails(read(project, '--setup', 'missing', JSON.stringify(defaults)), /symlink/)
+  assert.equal(readFileSync(target, 'utf8'), 'model = "untouched"')
+  rmSync(path)
+  writeFileSync(path, 'invalid = fake-secret')
+  const failed = read(project, '--plan')
+  fails(failed, /Invalid project config/)
+  assert.doesNotMatch(failed.stderr, /fake-secret/)
+  assert.deepEqual(readdirSync(config), ['config.toml'])
 })
 
 test('再次引导只改选中字段，避免覆盖并发修改，可还原原配置', t => {

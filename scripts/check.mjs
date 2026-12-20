@@ -3,7 +3,7 @@ import { openProbe } from '../tests/skill-probe.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -81,6 +81,13 @@ try {
   assert.equal(plugin.version, lock.version)
   assert.equal(realpathSync(plugin.source.path), pkg)
   const cache = join(codexHome, 'plugins/cache', market, name, lock.version, 'skills')
+  if (!reference) {
+    // 只信任本次隔离实验新建的 Git 项目，让下一会话可以加载项目配置。
+    const project = join(home, 'setup project')
+    mkdirSync(project)
+    execFileSync('git', ['init', '-q'], { ...options, cwd: project })
+    appendFileSync(join(codexHome, 'config.toml'), '\n[projects.' + JSON.stringify(project) + ']\ntrust_level = "trusted"\n')
+  }
   probe = await openProbe(codexHome)
   const skills = await discover(probe)
   assert.deepEqual(skills.map(s => s.name).sort(), names.map(n => name + ':' + n))

@@ -1,11 +1,11 @@
 // 本机回环服务模拟模型选择和用户回复。实际安装包、工具回传、线程历史及项目文件由 Codex 驱动。
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 export async function probeWorkflow({ request, nextMessage, answer, cwd, samples, skills, script, investigate }) {
   const project = join(cwd, 'setup project')
-  mkdirSync(project)
+  assert.equal(existsSync(join(project, '.codex')), false)
   const file = join(project, '.codex/pstack.json')
   const skill = id => skills.find(s => s.name.endsWith(':' + id))
   const setup = skill('setup-pstack')
@@ -90,12 +90,13 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
   assert.equal(existsSync(join(project, '.codex')), false)
   const patch = JSON.stringify({ version: 1, roles: { review: { reasoning_effort: 'high' } } })
   const edit = await turn(setup, '$' + setup.name + ' 只把评审改为 high。', [
-    shell('change', '--plan', patch), reply('评审改为 high，保留其他默认值。确认初始化这个项目吗？')
+    shell('change', '--plan', patch), reply('评审改为 high，启用项目任务清单。确认初始化这个项目吗？')
   ])
   const proposed = JSON.parse(edit('change'))
   assert.equal(proposed.roles.review.reasoning_effort, 'high')
   assert.equal(existsSync(file), false)
-  const install = shell('install', '--setup', proposed.revision, patch)
+  assert.deepEqual(proposed.update_plan, { enabled: null, revision: 'missing' })
+  const install = shell('install', '--setup', proposed.revision, patch, proposed.update_plan.revision)
   const args = JSON.parse(install.arguments)
   install.arguments = JSON.stringify({ ...args, sandbox_permissions: 'require_escalated',
     justification: 'Allow writing the two roles and preferences in the temporary test project?' })
@@ -107,9 +108,10 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
   const saved = await turn(null, '请重新尝试初始化，我会批准写入。', [
     install, shell('verify', '--ready'), reply('已核对设置。')
   ], { authorize: args.cmd, decision: 'accept' })
-  assert.equal(saved('install').match(/Installed /g)?.length, 3)
+  assert.equal(saved('install').match(/Installed /g)?.length, 4)
   const actual = JSON.parse(saved('verify'))
   assert.equal(actual.initialized, true)
+  assert.equal(actual.update_plan.enabled, true)
   assert.deepEqual(actual.roles, proposed.roles)
   assert.deepEqual(JSON.parse(readFileSync(file)).roles, JSON.parse(patch).roles)
   assert.equal(existsSync(join(project, '.cursor')), false)

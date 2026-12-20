@@ -15,13 +15,17 @@ try {
   const invoke = (file, ...args) => execFileSync(process.execPath,
     [join(pkg, 'scripts', file + '.mjs'), '--project', cwd, ...args], options)
   const plan = () => JSON.parse(invoke('project-preferences', '--plan'))
-  const setup = () => invoke('project-preferences', '--setup', plan().revision, JSON.stringify(config))
+  const setup = () => {
+    const preview = plan()
+    return invoke('project-preferences', '--setup', preview.revision, JSON.stringify(config), preview.update_plan.revision)
+  }
   assert.equal(plan().initialized, false)
   const receipts = setup().trim().split('\n')
-  assert.equal(receipts.length, 3)
-  assert.equal(setup().match(/Unchanged/g).length, 3)
+  assert.equal(receipts.length, 4)
+  assert.equal(setup().match(/Unchanged/g).length, 4)
   const actual = JSON.parse(invoke('project-preferences', '--ready'))
   assert.equal(actual.initialized, true)
+  assert.equal(actual.update_plan.enabled, true)
   assert.deepEqual(actual.roles.review, review)
   const { request, turn } = await childRequest(probe, 'review',
     'Use gpt-5.6-sol with high effort for this review.', actual.roles.review)
@@ -43,10 +47,11 @@ try {
       removed++
     }
   }
-  assert.equal(removed, 2)
+  assert.equal(removed, 3)
+  assert.equal(existsSync(join(cwd, '.codex/config.toml')), false)
   assert.equal(readFileSync(edited, 'utf8'), 'changed\n')
   assert.equal(existsSync(join(cwd, '.codex/pstack.json')), false)
-  console.log('15 three files created, three unchanged, two reverted, edited role preserved')
+  console.log('15 four files created, four unchanged, three reverted, edited role preserved')
 } finally {
   probe.cleanup()
 }

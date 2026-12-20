@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const upstream = join(root, '../cursor-plugins')
 const lock = JSON.parse(readFileSync(join(root, 'upstream.lock')))
-const name = 'pstack-codex'
-const target = join(root, 'dist', name)
+const name = 'pstack'
+const target = join(root, 'dist', 'pstack-codex')
 const marker = '.pstack-codex-build'
 const git = (...args) => execFileSync('git', ['-C', upstream, ...args], { maxBuffer: 32 * 1024 * 1024 })
 
@@ -16,11 +16,12 @@ const git = (...args) => execFileSync('git', ['-C', upstream, ...args], { maxBuf
 if (!/^[a-f0-9]{40}$/.test(lock.commit)) throw Error('Invalid upstream commit')
 const tree = lock.commit + ':pstack'
 const source = JSON.parse(git('show', tree + '/plugin.json'))
-if (source.name !== 'pstack' || source.version !== lock.version) throw Error('Upstream version mismatch')
+if (source.name !== name || source.version !== lock.version) throw Error('Upstream version mismatch')
 const manifest = {
   name, version: source.version,
-  description: 'Codex workflows maintained by xzh, based on pstack by ' + source.author.name + '.',
-  author: { name: 'xzh' }, license: source.license, homepage: source.homepage,
+  interface: { displayName: 'Pstack' },
+  description: 'Pstack by ' + source.author.name + ', adapted for Codex by xzh.',
+  author: { name: 'xzh' }, license: source.license, homepage: 'https://github.com/XZHXZHOvO/pstack-codex',
   skills: './skills/'
 }
 

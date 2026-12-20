@@ -77,7 +77,7 @@ function run(flag, project, mode, ...args) {
   if (!mode) return console.log(JSON.stringify(current))
   const initialized = current.initialized === true
   if (!initialized && (open || mode === '--ready' || (mode === '--restore' && input.initialized))) {
-    throw Error('Project setup required. Run $pstack-codex:setup-pstack in the target project first.')
+    throw Error('Project setup required. Run $pstack:setup-pstack in the target project first.')
   }
   if (open) {
     const path = new URL('../skills/' + args[0] + '/workflow.md', import.meta.url)

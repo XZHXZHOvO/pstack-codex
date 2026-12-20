@@ -1,4 +1,4 @@
-# pstack-codex · xzh
+# Pstack · Codex adapter by xzh
 
 Read this entire guide. If tool output is clipped, read consecutive line ranges (for example with `sed -n '1,35p'` and `sed -n '36,70p'`) until the end. Use it for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
 
@@ -14,7 +14,7 @@ Some upstream examples still refer to `.cursor/`, `agent-transcripts/`, `create-
 
 ## Project initialization
 
-Every workflow except [setup-pstack](../../skills/setup-pstack/SKILL.md) requires successful setup in this project. The entry checks it with `--open`. Never start from an unverified workflow file, defaults, a user directory or another project's settings. Stop and direct the user to `$pstack-codex:setup-pstack` if a check fails. A worker reports this to its parent. Never initialize as a side effect of a task.
+Every workflow except [setup-pstack](../../skills/setup-pstack/SKILL.md) requires successful setup in this project. The entry checks it with `--open`. Never start from an unverified workflow file, defaults, a user directory or another project's settings. Stop and direct the user to `$pstack:setup-pstack` if a check fails. A worker reports this to its parent. Never initialize as a side effect of a task.
 
 Once the entry has succeeded, resolve references to sections of that skill (such as the Principles index) in its returned workflow. On a project change, start from the entry again for the new root. The standalone setup skill handles preview, questions, confirmation, installation and rollback.
 

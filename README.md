@@ -1,6 +1,6 @@
-# pstack-codex
+# Pstack
 
-xzh 维护的 Codex 插件，基于 Lauren Tan 的 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8519d086ddfcc39141ee186d63fb30f27e30f4fb/pstack)。保留上游的 MIT 许可证和已有 Skill、角色名称。
+xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8519d086ddfcc39141ee186d63fb30f27e30f4fb/pstack) 基础上增加 Codex 适配。保留上游 MIT 许可证、Skill 和角色名称。
 
 当前实验版已验证 60 个 Skill 的发现、长文本传入、跨文件读取、项目级角色、子任务派发和消息通信。部分上游工作流仍依赖 Cursor 专有工具。
 
@@ -8,20 +8,22 @@ xzh 维护的 Codex 插件，基于 Lauren Tan 的 [pstack 0.15.51](https://gith
 
 使用 Node.js、Git、tar 和支持本地插件市场的 Codex CLI。在同一父目录下克隆本项目和上游仓库。构建脚本使用 [upstream.lock](upstream.lock) 指定的 Git 提交，完整克隆上游可保留所需历史。
 
+Codex 中只启用一份名为 `pstack` 的插件。安装前在 Codex 插件管理中停用上游 `pstack@cursor-plugins` 和旧版 `pstack-codex@pstack-local`（如已安装）。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。Cursor 的安装不受影响。
+
 ```bash
 git clone https://github.com/cursor/plugins.git cursor-plugins
 git clone https://github.com/XZHXZHOvO/pstack-codex.git
 cd pstack-codex
 node scripts/build.mjs
 codex plugin marketplace add "$PWD"
-codex plugin add pstack-codex@pstack-local
+codex plugin add pstack@pstack-local
 ```
 
-**每个项目首次使用前，先在目标项目运行 `$pstack-codex:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack-codex:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+**每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
 
 ## 第一次设置
 
-直接输入 `$pstack-codex:setup-pstack`。主 Agent 会先展示当前项目、三类子任务和可用选项。你可以接受默认值，也可以用自然语言改一项。无需手写配置文件。
+直接输入 `$pstack:setup-pstack`。主 Agent 会先展示当前项目、三类子任务和可用选项。你可以接受默认值，也可以用自然语言改一项。无需手写配置文件。
 
 | 子任务 | 常见用途 | 默认模型 | 默认推理强度 |
 | --- | --- | --- | --- |
@@ -35,7 +37,7 @@ codex plugin add pstack-codex@pstack-local
 
 即使可以写工作区，Codex 仍可能保护 `.codex/`。宿主可能另行要求授权写入。拒绝授权或安装失败时停止，按回执核对已写入的文件。完成设置后，想调整时再次运行同一个 Skill。例如“只把评审的推理强度降到 high，模型不变”。它会先展示变更，确认后只更新选中的字段。
 
-这些默认值用于 pstack-codex 派发的子任务。主会话模型和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
+这些默认值用于 Pstack 派发的子任务。主会话模型和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
 
 ### 项目任务清单
 
@@ -58,7 +60,7 @@ enabled = true
 
 ## GitHub PR
 
-在已完成 setup 的项目中使用 `$pstack-codex:poteto-mode`，带上仓库和 PR 链接，说明要检查一次、准备或创建 PR，还是持续跟进。只问状态时只读一次。需要定时跟进时明确间隔与结束条件。创建 PR 不会开启监控，跟进到满足合并条件即停止。
+在已完成 setup 的项目中使用 `$pstack:poteto-mode`，带上仓库和 PR 链接，说明要检查一次、准备或创建 PR，还是持续跟进。只问状态时只读一次。需要定时跟进时明确间隔与结束条件。创建 PR 不会开启监控，跟进到满足合并条件即停止。
 
 优先使用 GitHub 插件。缺少某项能力时才考虑已安装并登录的 `gh`。按[操作范围](adapter/docs/harness/parts/24-access.md)分别核实推送、开 PR、回复、解决讨论和重跑 CI 的授权。不会自动安装 Bun 或启动上游监控脚本。
 
@@ -68,11 +70,11 @@ enabled = true
 
 | 目标 | 示例 |
 | --- | --- |
-| 暂停交接 | `$pstack-codex:poteto-mode 暂停，给我一份可以在新聊天中使用的交接摘要。` |
-| 继续指定会话 | `$pstack-codex:poteto-mode 根据这份交接摘要继续，先核对当前分支和进度。` 也可以提供可核验的会话 ID。 |
-| 回忆多次讨论 | `$pstack-codex:recall 看看本项目最近七天对重试策略做过哪些决定。` |
-| 复盘当前对话 | `$pstack-codex:reflect 看这次排障有哪些经验值得写入现有 Skill。` |
-| 提炼个人习惯 | `$pstack-codex:automate-me 用本项目最近四周的记录起草我的工作偏好，先给我看建议。` |
+| 暂停交接 | `$pstack:poteto-mode 暂停，给我一份可以在新聊天中使用的交接摘要。` |
+| 继续指定会话 | `$pstack:poteto-mode 根据这份交接摘要继续，先核对当前分支和进度。` 也可以提供可核验的会话 ID。 |
+| 回忆多次讨论 | `$pstack:recall 看看本项目最近七天对重试策略做过哪些决定。` |
+| 复盘当前对话 | `$pstack:reflect 看这次排障有哪些经验值得写入现有 Skill。` |
+| 提炼个人习惯 | `$pstack:automate-me 用本项目最近四周的记录起草我的工作偏好，先给我看建议。` |
 
 暂停时默认在聊天里留下脱敏摘要。读取旧会话需要宿主提供相应工具，并先核对主机、项目和会话身份。[范围筛选脚本](adapter/scripts/history-scope.mjs)只处理传入的元数据。缺少读取能力时使用交接摘要、用户提供的材料和项目现状，并说明缺口。详情见[会话读取规则](adapter/docs/harness/parts/25-history.md)。
 
@@ -80,7 +82,7 @@ Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更
 
 ## 从哪里开始读
 
-1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
+1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
 2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行 [项目检查](adapter/scripts/project-preferences.mjs) 的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 按合并后的[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)解释工作流。此约束依靠入口和脚本执行，Codex 不会拦截直接读取本地 Markdown 的行为。
 3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
 4. 完成项目设置后，若当前会话还看不到角色，或 `spawn_agent` 没有 `agent_type`，主 Agent 可在授权范围内用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
@@ -175,12 +177,12 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 两版实测结果一致。各列为传入字节数 / 对应入口文件字节数。Codex 包的 setup 自包含，其余入口通过项目检查后另行读取正文。
 
-| Skill | 上游 Claude Code 生成包 | pstack-codex |
+| Skill | 上游 Claude Code 生成包 | Pstack 的 Codex 生成包 |
 | --- | --- | --- |
-| poteto-mode | 8000 / 11426 | 1073 / 1073 |
-| poteto-help | 8000 / 16148 | 999 / 999 |
-| setup-pstack | 8000 / 8939 | 5465 / 5465 |
-| statechart | 8000 / 13297 | 1092 / 1092 |
+| poteto-mode | 8000 / 11426 | 1693 / 1693 |
+| poteto-help | 8000 / 16148 | 1619 / 1619 |
+| setup-pstack | 8000 / 8939 | 5441 / 5441 |
+| statechart | 8000 / 13297 | 1711 / 1711 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 

@@ -14,12 +14,14 @@ const [entry] = market.plugins
 const pkg = resolve(root, entry.source.path)
 const git = (...args) => execFileSync('git', ['-C', join(root, '../cursor-plugins'), ...args])
 
-test('独立命名，只有 Codex 原生清单，保留许可', () => {
+test('沿用上游 pstack 名称，只有 Codex 原生清单，保留许可', () => {
   assert.equal(market.name, 'pstack-local')
-  assert.equal(entry.name, 'pstack-codex')
+  assert.equal(entry.name, 'pstack')
   assert.equal(entry.source.source, 'local')
   const manifest = JSON.parse(readFileSync(join(pkg, '.codex-plugin/plugin.json')))
   assert.equal(manifest.name, entry.name)
+  assert.equal(manifest.interface.displayName, 'Pstack')
+  assert.equal(manifest.homepage, 'https://github.com/XZHXZHOvO/pstack-codex')
   assert.equal(manifest.version, lock.version)
   assert.equal(manifest.skills, './skills/')
   assert.equal(manifest.author.name, 'xzh')
@@ -80,7 +82,7 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       const body = file.toString()
       const header = body.match(/^---\n[\s\S]*?\n---\n/)[0]
       assert.ok(body.includes('--open ' + skill + '\n'), skill)
-      assert.match(body, /On failure stop.*\$pstack-codex:setup-pstack/)
+      assert.match(body, /On failure stop.*\$pstack:setup-pstack/)
       const link = body.match(/\[Codex guide\]\(([^)]+)\)/)
       assert.equal(resolve(pkg, dirname(path), link[1]), join(pkg, 'docs/harness/codex.md'))
       const workflow = active('skills/' + skill + '/workflow.md')
@@ -121,7 +123,7 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
         .replace(/^The Codex workflow ends at the handoff\..*\n\n/m,
           () => source.match(/^## Land the stack with Shipping\n[\s\S]*?(?=^Next: )/m)[0])
         .replace(/^Run this check once first\..*$/m, () => introduction)
-        .replace(/^\$pstack-codex:maintain-verification-skill$/m, '/maintain-verification-skill'))
+        .replace(/^\$pstack:maintain-verification-skill$/m, '/maintain-verification-skill'))
     }
     if (['docs/guide/README.md', 'docs/guide/02-poteto-mode.md', 'docs/guide/10-recipes-and-pitfalls.md'].includes(path)) {
       assert.match(file.toString(), /01-setup\.md\)/)

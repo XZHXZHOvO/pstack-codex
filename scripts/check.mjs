@@ -14,9 +14,9 @@ const reference = process.argv.includes('--reference')
 const exe = process.argv.slice(2).find(arg => arg !== '--reference') || 'codex'
 const sourceRoot = reference ? realpathSync(join(root, '../cursor-plugins')) : root
 const market = reference ? 'cursor-plugins' : 'pstack-local'
-const name = reference ? 'pstack' : 'pstack-codex'
+const name = 'pstack'
 const id = name + '@' + market
-const pkg = reference ? join(sourceRoot, 'harness/pstack/claude-code') : join(root, 'dist', name)
+const pkg = reference ? join(sourceRoot, 'harness/pstack/claude-code') : join(root, 'dist/pstack-codex')
 const lock = JSON.parse(readFileSync(join(root, 'upstream.lock')))
 const names = readdirSync(join(pkg, 'skills')).sort()
 assert.equal(names.length, lock.skillCount)

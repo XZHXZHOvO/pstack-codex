@@ -3,7 +3,7 @@
   "interface": { "displayName": "pstack local" },
   "plugins": [
     {
-      "name": "pstack-codex",
+      "name": "pstack",
       "source": { "source": "local", "path": "./dist/pstack-codex" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Developer Tools"

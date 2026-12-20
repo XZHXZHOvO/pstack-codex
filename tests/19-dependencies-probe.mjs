@@ -14,10 +14,10 @@ async function check(expected) {
   await run(cwd, (_, { input }) => {
     const lines = input.flatMap(m => m.content?.flatMap(c => c.text?.split('\n') ?? []) ?? [])
     const present = name => lines.some(line => line.startsWith('- ' + name + ':'))
-    assert.ok(present('pstack-codex:poteto-mode'))
-    assert.ok(present('pstack-codex:unslop'))
+    assert.ok(present('pstack:poteto-mode'))
+    assert.ok(present('pstack:unslop'))
     for (const name of names) {
-      assert.equal(present('pstack-codex:' + name), false)
+      assert.equal(present('pstack:' + name), false)
       assert.equal(present(kit + ':' + name), expected, name)
     }
     return reply('Catalog checked.')

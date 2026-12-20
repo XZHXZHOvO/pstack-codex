@@ -71,9 +71,9 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
     }
   }
   const blocked = await turn(entry, '$' + entry.name + ' 调查这个项目。', [
-    shell('before', '--open', 'poteto-mode'), reply('请先运行 $pstack-codex:setup-pstack。')
+    shell('before', '--open', 'poteto-mode'), reply('请先运行 $' + setup.name + '。')
   ])
-  assert.match(blocked('before', 1), /setup-pstack/)
+  assert.match(blocked('before', 1), /\$pstack:setup-pstack\b/)
   assert.doesNotMatch(blocked('before', 1), /## Principles/)
   const ask = { type: 'function_call', name: 'request_user_input', id: 'fc_choose', call_id: 'choose',
     arguments: JSON.stringify({ questions: [question] }) }

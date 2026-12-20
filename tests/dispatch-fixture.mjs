@@ -31,7 +31,7 @@ export async function startProbe() {
   const marker = 'XZH_PARENT_ONLY_' + randomUUID()
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'pstack-dispatch-')))
   const codexHome = join(home, '.codex')
-  const pkg = join(codexHome, 'plugins/cache/pstack-local/pstack-codex', version)
+  const pkg = join(codexHome, 'plugins/cache/pstack-local/pstack', version)
   const env = { HOME: home, CODEX_HOME: codexHome, TMPDIR: join(home, 'tmp'), PATH: process.env.PATH, LANG: 'en_US.UTF-8' }
   const options = { cwd: home, env, timeout: 30000, encoding: 'utf8' }
   const cli = (...args) => execFileSync(exe, args, options).trim()
@@ -110,7 +110,7 @@ export async function startProbe() {
     ].join('\n'))
     console.log(cli('--version'), 'multi_agent_v2', 'upstream=' + commit)
     cli('plugin', 'marketplace', 'add', root)
-    cli('plugin', 'add', 'pstack-codex@pstack-local')
+    cli('plugin', 'add', 'pstack@pstack-local')
     return { run, rollout, projects, cleanup, pkg, cli, options, marker }
   } catch (error) {
     cleanup()

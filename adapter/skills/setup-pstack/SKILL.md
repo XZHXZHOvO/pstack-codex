@@ -1,9 +1,9 @@
 ---
 name: setup-pstack
-description: Initialize pstack-codex for this project before first use, or guide changes to project models and reasoning effort. Use for setup-pstack and project preference changes.
+description: Initialize Pstack for this project before first use, or guide changes to project models and reasoning effort. Use for setup-pstack and project preference changes.
 ---
 
-# Set up pstack-codex
+# Set up Pstack
 
 Use this workflow alone. Guide the user in their language. Only the main agent asks questions. Do not delegate, install other plugins, change global settings, edit AGENTS.md or start the pending task during setup.
 
@@ -45,6 +45,6 @@ Codex may protect the project's `.codex` directory even with workspace write acc
 node "<package>/scripts/project-preferences.mjs" --project "<project>" --ready
 ```
 
-Compare all three roles and the project checklist setting to the confirmed choices. Verify initialized is true. Return the effective settings and installed, updated or unchanged paths. Keep SHA-256, PlanUndo and Previous receipts for undo. Check tool and role availability in a fresh trusted session. Plan mode is for discussing proposals and rejects checklist updates. Use text there and when the tool is unavailable. Explain how to start `$pstack-codex:poteto-mode` and adjust settings later with `$pstack-codex:setup-pstack`. Stop here.
+Compare all three roles and the project checklist setting to the confirmed choices. Verify initialized is true. Return the effective settings and installed, updated or unchanged paths. Keep SHA-256, PlanUndo and Previous receipts for undo. Check tool and role availability in a fresh trusted session. Plan mode is for discussing proposals and rejects checklist updates. Use text there and when the tool is unavailable. Explain how to start `$pstack:poteto-mode` and adjust settings later with `$pstack:setup-pstack`. Stop here.
 
 On requested undo use `--restore-plan "<PlanUndo-token>"` for an updated config.toml and `--restore "<new-sha256>" '<previous-json>'` for updated preferences with the same helper and project. For a new installation remove only this run's Installed files with matching original paths and hashes, no links and no later edits. Keep preexisting files.

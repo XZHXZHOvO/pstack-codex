@@ -62,6 +62,22 @@ enabled = true
 
 优先使用 GitHub 插件。缺少某项能力时才考虑已安装并登录的 `gh`。按[操作范围](adapter/docs/harness/parts/24-access.md)分别核实推送、开 PR、回复、解决讨论和重跑 CI 的授权。不会自动安装 Bun 或启动上游监控脚本。
 
+## 会话交接与经验提炼
+
+先在项目中完成 setup。用以下示例明确要处理的范围。
+
+| 目标 | 示例 |
+| --- | --- |
+| 暂停交接 | `$pstack-codex:poteto-mode 暂停，给我一份可以在新聊天中使用的交接摘要。` |
+| 继续指定会话 | `$pstack-codex:poteto-mode 根据这份交接摘要继续，先核对当前分支和进度。` 也可以提供可核验的会话 ID。 |
+| 回忆多次讨论 | `$pstack-codex:recall 看看本项目最近七天对重试策略做过哪些决定。` |
+| 复盘当前对话 | `$pstack-codex:reflect 看这次排障有哪些经验值得写入现有 Skill。` |
+| 提炼个人习惯 | `$pstack-codex:automate-me 用本项目最近四周的记录起草我的工作偏好，先给我看建议。` |
+
+暂停时默认在聊天里留下脱敏摘要。读取旧会话需要宿主提供相应工具，并先核对主机、项目和会话身份。[范围筛选脚本](adapter/scripts/history-scope.mjs)只处理传入的元数据。缺少读取能力时使用交接摘要、用户提供的材料和项目现状，并说明缺口。详情见[会话读取规则](adapter/docs/harness/parts/25-history.md)。
+
+Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更新时从上次可核实的修改开始。跨会话重复的模式需要用户确认，单次指令不会自动变成长期偏好。[写入规则](adapter/docs/harness/parts/25-skills.md)要求先预览并确认目标与改动。不会自动修改插件缓存、提交或发布。
+
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
@@ -134,7 +150,7 @@ verify_codex_client() {
   node scripts/check.mjs "$1" &&
   node scripts/check.mjs --reference "$1" &&
   node tests/dispatch-probe.mjs "$1" || return 1
-  for probe in tests/1[1-9]-*-probe.mjs tests/rules-probe.mjs; do
+  for probe in tests/1[1-9]-*-probe.mjs tests/rules-probe.mjs tests/25-history-probe.mjs; do
     node "$probe" "$1" || return 1
   done
 }
@@ -170,6 +186,8 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 ## 验证范围
 
-上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。定时任务依赖客户端提供的工具，测试不注册真实计划，不执行远端 PR 写操作。插件未接入远程执行、云端 Agent、Benny、自动合并和历史读取。
+上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。定时任务依赖客户端提供的工具，测试不注册真实计划，不执行远端 PR 写操作。插件未接入远程执行、云端 Agent、Benny 和自动合并。
+
+[会话探针](tests/25-history-probe.mjs)在临时环境中通过本地模拟端点生成两个项目、三条同名会话，核对 App Server 项目过滤、按 ID 读取元数据和分页读取。安装检查分别核对五份工作流正文。两类检查均不查询个人历史，不代表每个客户端都向 Agent 开放历史工具。
 
 Arena 只检查一次当前会话可用的模型。若有已获授权的模型，且能确认它与主 Agent 的模型来自不同厂商，就请它作为只读裁判评分。没有合适的模型或裁判执行失败时，主 Agent 继续独立评选、合并和验证，在结果中简记跳过。插件不会为此接入新厂商。

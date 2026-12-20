@@ -52,6 +52,8 @@ function adaptWorkflow(name, body) {
       '- PR status, diff or review → a single read-only check under [PR permissions](../../docs/harness/codex.md#pr-permissions). For creation use **Opening a PR**. For ongoing PR work use **Babysit**.')
     body = replace(body, /^## Playbooks$/m,
       '## Playbooks\n\nThe index includes upstream files. Do not route to Shipping. Hand off at merge readiness.')
+    body = replace(body, /^## Principles$/m,
+      '- Prior work → follow [Session history](../../docs/harness/codex.md#session-history). For a named session or handoff use **Session pickup**. Pause only on request with **Pause safely**. For multiple chats use `$pstack-codex:recall`. For current-session lessons use `$pstack-codex:reflect`. For a personal mode use `$pstack-codex:automate-me`.\n\n## Principles')
     body = replace(body, /^\*\*Just do it\.\*\* .*$/m,
       '**Proceed within scope.** Use available tools for authorized work. A workflow cannot grant permission to publish changes, contact others or start scheduled work.')
     return body.replace('Task subagent', 'Codex subagent').replace('the todolist tool', 'the Codex task list')
@@ -115,9 +117,15 @@ export function buildSkills(root, next, skills) {
       continue
     }
     const source = readFileSync(path, 'utf8')
-    const header = source.match(/^---\n[\s\S]*?\n---\n/)?.[0]
+    let header = source.match(/^---\n[\s\S]*?\n---\n/)?.[0]
     if (!header || !/^[a-z0-9-]+$/.test(name)) throw Error('Unexpected skill entry ' + name)
-    writeFileSync(join(dir, 'workflow.md'), adaptWorkflow(name, source.slice(header.length)), { flag: 'wx' })
+    const override = join(root, 'adapter/skills', name, 'workflow.md')
+    const body = existsSync(override) ? readFileSync(override, 'utf8') : adaptWorkflow(name, source.slice(header.length))
+    if (name === 'automate-me' && existsSync(override)) {
+      header = replace(header, /^description: .*$/m,
+        'description: Draft or update a personal Codex mode skill from confirmed preferences and scoped work history. Use when asked to automate me or capture a working style.')
+    }
+    writeFileSync(join(dir, 'workflow.md'), body, { flag: 'wx' })
     writeFileSync(path, entry(header, name))
   }
 
@@ -146,6 +154,16 @@ export function buildSkills(root, next, skills) {
     '# The pstack guide\n\nIn Codex, [initialize each project](./01-setup.md) first. Read slash names in these upstream examples as `$pstack-codex:<name>` for bundled skills. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.')
   updateGuide('02-poteto-mode.md', /^Short works because .*$/m,
     'After [project setup](./01-setup.md), explicitly start each new task with `$pstack-codex:poteto-mode` and describe your goal. The workflow supplies the playbook.')
+  updateGuide('03-understand.md', /^\[`\/recall`\].*$/m,
+    '[Recall](../../skills/recall/SKILL.md) checks the current project and requested interval under [Session history](../harness/codex.md#session-history). It reports unavailable sources and verifies decisions against current evidence.')
+  updateGuide('03-understand.md', /^The \[Session pickup playbook\].*$/m,
+    'The [Session pickup playbook](../../skills/poteto-mode/playbooks/session-pickup.md) uses the supplied handoff or one verified session. Recheck the current worktree and identify the first unfinished step. Old permissions do not carry over.')
+  updateGuide('07-overnight.md', /^To stop a run on purpose, .*$/m,
+    'Explicitly request a pause to use [Pause safely](../../skills/poteto-mode/playbooks/pause-safely.md). It leaves a redacted handoff in chat. Saving a file or committing needs separate authorization.')
+  updateGuide('09-make-it-yours.md', /^You don't describe your style, .*$/m,
+    '[Automate me](../../skills/automate-me/SKILL.md) drafts a personal Codex mode from confirmed preferences and scoped evidence. Review its destination and contents before saving. See [Skill changes](../harness/codex.md#skill-changes).')
+  updateGuide('09-make-it-yours.md', /^Writing a skill matches .*$/m,
+    'For a Codex skill, use the available `skill-creator` guidance. Check its description, links and behavior in a fresh session. Publishing needs separate authorization.')
   updateGuide('04-design.md', /^The panel comes from .*$/m,
     'Use the current project preferences and confirm that the host supports any requested diversity. Ask for more candidates when the decision matters, fewer when it does not.')
   updateGuide('06-verify-and-ship.md', /^Apps change, and feature maps .*$/m,

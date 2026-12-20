@@ -45,9 +45,9 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
     const hash = modeAndHash.split(' ')[2]
     let file = readFileSync(join(pkg, path))
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
-    const prOverride = /^skills\/poteto-mode\/playbooks\/(opening-a-pr|babysit)\.md$/.test(path) &&
+    const bookOverride = /^skills\/poteto-mode\/playbooks\/(opening-a-pr|babysit|session-pickup|pause-safely)\.md$/.test(path) &&
       existsSync(join(root, 'adapter', path))
-    if (prOverride || skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
+    if (bookOverride || skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
       assert.deepEqual(file, readFileSync(join(root, 'adapter', path)))
       continue
     }
@@ -61,11 +61,31 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       const workflow = active('skills/' + skill + '/workflow.md')
       assert.ok(workflow.trim().length > 0)
       assert.doesNotMatch(body + workflow, /pstack-models\.mdc|claude-opus-5-5-|claude-fable-5-2-|gemini-4-neon-|inherit-parent|alwaysApply|Custom Mode/i)
+      const override = join(root, 'adapter/skills', skill, 'workflow.md')
+      if (['recall', 'reflect', 'automate-me'].includes(skill) && existsSync(override)) {
+        assert.equal(workflow, readFileSync(override, 'utf8'))
+        let expected = git('show', prefix + '/' + path).toString().match(/^---\n[\s\S]*?\n---\n/)[0]
+        if (skill === 'automate-me') {
+          assert.match(header, /description: Draft or update a personal Codex mode/)
+          assert.doesNotMatch(header, /create-skill/)
+          expected = expected.replace(/^description: .*$/m, header.match(/^description: .*$/m)[0])
+        }
+        assert.equal(header, expected)
+        continue
+      }
       if (mapped.includes(skill)) {
         assert.ok(git('show', prefix + '/' + path).toString().startsWith(header))
         continue
       }
       file = Buffer.from(header + workflow)
+    }
+    if (/^docs\/guide\/(03-understand|07-overnight|09-make-it-yours)\.md$/.test(path)) {
+      const original = git('show', prefix + '/' + path).toString().split('\n')
+      file = Buffer.from(file.toString().split('\n').map((line, i) => {
+        if (!/^(\[`\/recall`\]|The \[Session pickup playbook\]|To stop a run on purpose,|You don't describe your style,|Writing a skill matches )/.test(original[i])) return line
+        assert.match(line, /#session-history|current worktree|redacted handoff|#skill-changes|skill-creator/, path)
+        return original[i]
+      }).join('\n'))
     }
     if (path === 'docs/guide/06-verify-and-ship.md') {
       const source = git('show', prefix + '/' + path).toString()

@@ -52,11 +52,11 @@ function readResult(before, after, expected, path) {
   return result.output.slice(result.output.indexOf(marker) + marker.length)
 }
 
-function verifyRead(workdir, path, body) {
+function verifyRead(workdir, dir, path, body) {
   const cached = join(workdir, path)
   assert.equal(realpathSync(cached), cached)
   const file = readFileSync(cached)
-  const packaged = new URL('../dist/pstack-codex/skills/poteto-mode/' + path, import.meta.url)
+  const packaged = new URL('../dist/pstack-codex/skills/' + dir + '/' + path, import.meta.url)
   assert.deepEqual(file, readFileSync(packaged), 'Cache differs from package: ' + path)
   assert.deepEqual(Buffer.from(body), file, 'Tool output differs from cache: ' + path)
   console.log('Scripted', path, file.length, 'bytes verified')
@@ -156,7 +156,7 @@ export async function openProbe(codexHome) {
           const part = readResult(samples[i], samples[i + 1], calls[i], path)
           bodies.set(path, (bodies.get(path) ?? '') + part)
         })
-        for (const path of paths) verifyRead(workdir, path, bodies.get(path))
+        for (const path of paths) verifyRead(workdir, dir, path, bodies.get(path))
       }
       for (const dir of ['poteto-mode', 'poteto-help', 'statechart']) await run(dir)
       await run('setup-pstack')
@@ -180,6 +180,13 @@ export async function openProbe(codexHome) {
         'playbooks/babysit.md', 'references/bugbot-triage.md'], join(cwd, 'setup project'),
         '只检查 PR 工作流的安装内容，不访问远端或执行 PR 操作。')
       console.log('24 Verified installed PR workflow and playbooks. Read-only, no remote writes.')
+      const checkHistory = '只验证安装包内容，不调用会话接口，不写入个人偏好。'
+      await run('poteto-mode', entry => ['workflow.md', guidePath(entry),
+        'playbooks/session-pickup.md', 'playbooks/pause-safely.md'], join(cwd, 'setup project'), checkHistory)
+      for (const dir of ['recall', 'reflect', 'automate-me']) {
+        await run(dir, entry => ['workflow.md', guidePath(entry)], join(cwd, 'setup project'), checkHistory)
+      }
+      console.log('25 Verified installed pickup, pause, recall, reflect and automate-me files. No user history read.')
     }
   }
 }

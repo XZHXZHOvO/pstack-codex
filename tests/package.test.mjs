@@ -70,9 +70,13 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
   for (const line of expected) {
     const [modeAndHash, path] = line.split('\t')
     const hash = modeAndHash.split(' ')[2]
+    if (path === 'skills/poteto-mode/scripts/worktree-audit.sh') {
+      assert.ok(!existsSync(join(pkg, path)), path)
+      continue
+    }
     let file = readFileSync(join(pkg, path))
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
-    const bookOverride = /^skills\/poteto-mode\/playbooks\/(opening-a-pr|babysit|session-pickup|pause-safely)\.md$/.test(path) &&
+    const bookOverride = /^skills\/poteto-mode\/playbooks\/(opening-a-pr|babysit|session-pickup|pause-safely|worktree-cleanup)\.md$/.test(path) &&
       existsSync(join(root, 'adapter', path))
     if (bookOverride || skill === 'setup-pstack' || path === 'docs/guide/01-setup.md') {
       assert.deepEqual(file, readFileSync(join(root, 'adapter', path)))
@@ -83,6 +87,7 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
       const header = body.match(/^---\n[\s\S]*?\n---\n/)[0]
       assert.ok(body.includes('--open ' + skill + '\n'), skill)
       assert.match(body, /On failure stop.*\$pstack:setup-pstack/)
+      assert.match(body, /mappings over upstream instructions/)
       const link = body.match(/\[Codex guide\]\(([^)]+)\)/)
       assert.equal(resolve(pkg, dirname(path), link[1]), join(pkg, 'docs/harness/codex.md'))
       const workflow = active('skills/' + skill + '/workflow.md')
@@ -105,6 +110,25 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
         continue
       }
       file = Buffer.from(header + workflow)
+    }
+    if (['create-verification-skill', 'maintain-verification-skill'].includes(skill) || path === 'docs/guide/06-verify-and-ship.md') {
+      assert.ok(file.toString().includes('.agents/skills/verify-'), path)
+      assert.ok(!file.toString().includes('.cursor/skills/'), path)
+      file = Buffer.from(file.toString().replaceAll('.agents/skills/verify-', '.cursor/skills/verify-'))
+    }
+    if (skill === 'no-prose' || path === 'docs/guide/09-make-it-yours.md') {
+      const targets = '`AGENTS.override.md`, `.agents/skills/**`'
+      assert.ok(file.toString().includes(targets), path)
+      file = Buffer.from(file.toString().replace(targets, '`CLAUDE.md`, `.cursor/rules/**`, `.cursor/skills/**`'))
+    }
+    if (skill === 'show-me-your-work' || path.endsWith('/playbooks/authoring-a-skill.md')) {
+      const original = git('show', prefix + '/' + path).toString().split('\n')
+      file = Buffer.from(file.toString().split('\n').map((line, i) => {
+        if (original[i]?.includes('agent-transcripts/')) assert.match(line, /codex\.md#session-history/)
+        else if (original[i]?.includes('**create-skill**')) assert.match(line, /codex\.md#skill-changes/)
+        else return line
+        return original[i]
+      }).join('\n'))
     }
     if (/^docs\/guide\/(03-understand|07-overnight|09-make-it-yours)\.md$/.test(path)) {
       const original = git('show', prefix + '/' + path).toString().split('\n')
@@ -234,6 +258,24 @@ test('映射索引、独立模块、两份角色和项目安装脚本随包分�
     'send_message', 'followup_task', 'list_agents']) {
     assert.ok(modules.includes(term), term)
   }
+})
+
+test('通用边界在索引中常驻，当前项目的验证技能、审计和清理不依赖 Cursor 配置或聊天目录', () => {
+  const index = active('docs/harness/codex.md')
+  assert.match(index, /Never target Cursor paths.*Never guess equivalent paths or scan local transcripts/)
+  assert.match(index, /verify availability and authorization.*report the affected step and continue independent work/)
+  assert.match(index, /Never mix plugin copies or borrow another project's settings/)
+  assert.match(index, /in full using the host skill reader.*exec_command.*Run its project check/)
+  assert.match(active('docs/harness/25-skills.md'), /Never install Codex skills in `\.cursor\/skills\//)
+  const books = 'skills/poteto-mode/playbooks/'
+  for (const path of ['skills/show-me-your-work/workflow.md', books + 'eval.md']) {
+    assert.match(active(path), /codex\.md#session-history/)
+    assert.doesNotMatch(active(path), /agent-transcripts|~\/\.cursor\//)
+  }
+  const cleanup = active(books + 'worktree-cleanup.md')
+  assert.match(cleanup, /git worktree list --porcelain -z/)
+  assert.match(cleanup, /Keep active worktrees and those whose use is unknown/)
+  assert.doesNotMatch(cleanup, /worktree-audit\.sh|agent-transcripts|--force|rm -rf/)
 })
 
 test('所有工作流和指南中的 Codex 锚点都能在索引定位到一个独立模块', () => {

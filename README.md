@@ -91,7 +91,9 @@ Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更
 
 ### 适配规则怎么按需读
 
-构建时，[索引说明](adapter/docs/harness/codex.md)加上[各个模块](adapter/docs/harness/parts)的首标题和链接，生成包里的 `docs/harness/codex.md`。原有标题链接继续有效。模块正文单独放在索引旁，每份最多 7,000 字节。这个上限是本项目的构建检查。实际工具输出仍可能被截断，入口要求分段补读。
+构建时，[索引说明](adapter/docs/harness/codex.md)加上[各个模块](adapter/docs/harness/parts)的首标题和链接，生成包里的 `docs/harness/codex.md`。工作流使用的标题链接继续有效。模块正文单独放在索引旁，每份最多 7,000 字节。这个上限是本项目的构建检查。实际工具输出仍可能被截断，入口要求分段补读。
+
+每次派发前，先按[规则作用域](adapter/docs/harness/parts/14-rule-scope.md)核对工作目录和目标路径，把适用的规则交给子 Agent。新建项目验证技能写入 `.agents/skills/`。Codex 版不打包会搜索 Cursor 聊天的工作树审计脚本。[清理流程](adapter/skills/poteto-mode/playbooks/worktree-cleanup.md)使用本地 Git 证据，保留用途不明的工作树。
 
 只读调查先读索引，再读[任务进度](adapter/docs/harness/parts/17-progress.md)和[只读权限](adapter/docs/harness/parts/18-readonly.md)。如果随后要检查 PR，再补读[权限](adapter/docs/harness/parts/24-access.md)和[检查步骤](adapter/docs/harness/parts/24-pr.md)。同一任务复用已读内容。模块由 Agent 按提示选择，测试会分别检查文件内容和索引链接。
 
@@ -185,10 +187,10 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 | Skill | 上游 Claude Code 生成包 | Pstack 的 Codex 生成包 |
 | --- | --- | --- |
-| poteto-mode | 8000 / 11426 | 1468 / 1468 |
-| poteto-help | 8000 / 16148 | 1394 / 1394 |
+| poteto-mode | 8000 / 11426 | 1472 / 1472 |
+| poteto-help | 8000 / 16148 | 1398 / 1398 |
 | setup-pstack | 8000 / 8939 | 5441 / 5441 |
-| statechart | 8000 / 13297 | 1486 / 1486 |
+| statechart | 8000 / 13297 | 1490 / 1490 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 

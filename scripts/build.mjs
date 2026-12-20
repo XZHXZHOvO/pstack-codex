@@ -51,7 +51,9 @@ const stage = mkdtempSync(join(root, '.build-'))
 try {
   const next = join(stage, 'next')
   mkdirSync(join(next, '.codex-plugin'), { recursive: true })
-  const archive = git('archive', '--format=tar', tree, '--', 'skills', 'docs/guide', 'LICENSE')
+  // The upstream worktree helper scans private Cursor transcripts.
+  const archive = git('archive', '--format=tar', tree, '--', 'skills', 'docs/guide', 'LICENSE',
+    ':(exclude)skills/poteto-mode/scripts/worktree-audit.sh')
   execFileSync('tar', ['-xf', '-', '-C', next], { input: archive })
   const skills = readdirSync(join(next, 'skills')).filter(d => existsSync(join(next,'skills',d,'SKILL.md')))
   if (skills.length !== lock.skillCount || !skills.includes('poteto-mode')) throw Error('Unexpected skill inventory')

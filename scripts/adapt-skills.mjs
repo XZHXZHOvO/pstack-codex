@@ -40,7 +40,7 @@ function entry(header, name, guide, workflow) {
     '',
     guide,
     '',
-    'Apply these mappings over upstream examples. Even successful output can be clipped. Check --open and subsequent reads for omissions. Retry clipped ranges in smaller separate calls. Resolve workflow paths here.',
+    'Apply these mappings over upstream instructions. Even successful output can be clipped. Check --open and subsequent reads for omissions. Retry clipped ranges in smaller separate calls. Resolve workflow paths here.',
     ...(Buffer.byteLength(workflow) > readBudget ? [
       '',
       'Only if --open was clipped, recover the workflow in separate calls too.',
@@ -56,7 +56,18 @@ function replace(text, pattern, value) {
   return text.replace(pattern, () => value)
 }
 
+const proseTargets = /`CLAUDE\.md`, `\.cursor\/rules\/\*\*`, `\.cursor\/skills\/\*\*`/
+const projectTargets = '`AGENTS.override.md`, `.agents/skills/**`'
+
 function adaptWorkflow(name, body) {
+  if (name === 'no-prose') return replace(body, proseTargets, projectTargets)
+  if (['create-verification-skill', 'maintain-verification-skill'].includes(name)) {
+    return replace(body, /\.cursor\/skills\/verify-/g, '.agents/skills/verify-')
+  }
+  if (name === 'show-me-your-work') {
+    return replace(body, /Read this run's transcript .*?(?=Walk this run's rows)/,
+      'Use visible evidence and authorized [Session history](../../docs/harness/codex.md#session-history) for this run only. Mark missing evidence unverified. ')
+  }
   if (name === 'poteto-help') {
     const table = body.match(/## Pick a skill\n[\s\S]+?(?=Not in pstack:)/)?.[0]
     if (!table) throw Error('Missing help index')
@@ -175,10 +186,14 @@ export function buildSkills(root, next, skills) {
       continue
     }
     const text = readFileSync(path, 'utf8')
-    const mapped = text.replace(/using your configured [a-z-]+ model \(default `claude-opus-5-5-xhigh-fast`\)/g,
+    let mapped = text.replace(/using your configured [a-z-]+ model \(default `claude-opus-5-5-xhigh-fast`\)/g,
       'using the project implementation preference')
       .replaceAll('runs on `claude-opus-5-5-medium-fast`', 'uses the project worker preference')
       .replaceAll("Pick each subagent's reasoning level for the job, per the Subagents section.", 'Use the configured reasoning effort for each assignment.')
+    if (file === 'authoring-a-skill.md') mapped = replace(mapped, /^1\. Use the \*\*create-skill\*\*.*$/m,
+      '1. Follow [Skill changes](../../../docs/harness/codex.md#skill-changes) and use `skill-creator` if available.')
+    if (file === 'eval.md') mapped = replace(mapped, /Read each candidate's local transcript .*?(?=Confirm treatment)/,
+      'Use only authorized run evidence under [Session history](../../../docs/harness/codex.md#session-history). Mark unavailable checks unverified. ')
     if (mapped !== text) writeFileSync(path, mapped)
   }
   adaptWakeups(next)
@@ -201,8 +216,10 @@ export function buildSkills(root, next, skills) {
     '[Automate me](../../skills/automate-me/SKILL.md) drafts a personal Codex mode from confirmed preferences and scoped evidence. Review its destination and contents before saving. See [Skill changes](../harness/codex.md#skill-changes).')
   updateGuide('09-make-it-yours.md', /^Writing a skill matches .*$/m,
     'For a Codex skill, use the available `skill-creator` guidance. Check its description, links and behavior in a fresh session. Publishing needs separate authorization.')
+  updateGuide('09-make-it-yours.md', proseTargets, projectTargets)
   updateGuide('04-design.md', /^The panel comes from .*$/m,
     'Use the current project preferences and confirm that the host supports any requested diversity. Ask for more candidates when the decision matters, fewer when it does not.')
+  updateGuide('06-verify-and-ship.md', /\.cursor\/skills\/verify-/g, '.agents/skills/verify-')
   updateGuide('06-verify-and-ship.md', /^Apps change, and feature maps .*$/m,
     'Run this check once first. Only if the user requests recurring independent checks, follow [Standalone project runs](../harness/codex.md#standalone-project-runs). A scheduled check needs separate authorization for publishing changes.')
   updateGuide('06-verify-and-ship.md', /^\/maintain-verification-skill$/m, '$pstack:maintain-verification-skill')

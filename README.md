@@ -48,6 +48,10 @@ enabled = true
 
 在新的受信任会话中使用默认模式执行任务，Agent 可通过 `update_plan` 更新清单。用 `/plan` 切换到 Plan 模式时，Agent 讨论方案、澄清选择并给出提案。此时宿主会拒绝执行进度更新，插件用文字列出步骤。回到默认模式后再按已确认的范围执行。工具可用性取决于客户端，清单不会自行启动任务。参见 [Codex 的工具开关](https://github.com/openai/codex/pull/41744) 和 [Plan 模式规则](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/plan.md#plan-mode-vs-update_plan-tool)。
 
+## 定时任务
+
+只有用户明确要求定时执行时，主 Agent 才按[调度规则](adapter/docs/harness/parts/23-automation.md)使用 Codex 的本地定时工具。安装插件、运行 setup 或执行普通 Playbook 都不会自动创建计划。工具不可用时仅说明限制。可在客户端的定时任务页面查看、暂停或取消。处理本地文件时需要电脑开机且应用运行。
+
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
@@ -156,6 +160,6 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 ## 验证范围
 
-上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。远程执行、云端 Agent、自动化、PR 操作和历史读取尚未接入。
+上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。定时任务依赖客户端提供的工具，测试不注册真实计划。插件未接入远程执行、云端 Agent、Benny、PR 操作和历史读取。
 
 Arena 只检查一次当前会话可用的模型。若有已获授权的模型，且能确认它与主 Agent 的模型来自不同厂商，就请它作为只读裁判评分。没有合适的模型或裁判执行失败时，主 Agent 继续独立评选、合并和验证，在结果中简记跳过。插件不会为此接入新厂商。

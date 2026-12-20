@@ -36,7 +36,7 @@ const active = path => readFileSync(join(pkg, path), 'utf8')
 const mapped = ['poteto-mode', 'poteto-help', 'swarm', 'arena', 'interrogate']
 const changedBooks = ['feature', 'refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'eval']
 
-test('入口在注入上限内，按入口命令逐段还原整个映射表和长工作流', () => {
+test('入口在注入上限内，按入口命令读完整索引和分段还原长工作流', () => {
   const guide = 'docs/harness/codex.md'
   for (const name of readdirSync(join(pkg, 'skills'))) {
     const entry = active('skills/' + name + '/SKILL.md')
@@ -160,7 +160,7 @@ test('PR 查询默认只读，创建和跟进分开授权，工作流不自动�
   assert.match(entry, /PR status.*single read-only check.*Opening a PR.*Babysit/)
   assert.doesNotMatch(entry, /external actions .*proceed without asking|Landing a green stack/)
   assert.match(entry, /Do not route to Shipping/)
-  const guide = active('docs/harness/codex.md')
+  const guide = active('docs/harness/24-access.md')
   assert.match(guide, /## PR permissions[\s\S]+No automatic merge/)
   assert.match(guide, /Never bootstrap the upstream watcher/)
   const page = active('docs/guide/06-verify-and-ship.md')
@@ -193,7 +193,7 @@ test('setup 自包含，预览、提问、确认、保存和恢复均使用 Code
   assert.equal(existsSync(join(pkg, 'skills/setup-pstack/workflow.md')), false)
 })
 
-test('单一映射、两份角色和项目安装脚本随包分发', () => {
+test('映射索引、独立模块、两份角色和项目安装脚本随包分发', () => {
   const scripts = readdirSync(join(root, 'adapter/scripts')).filter(f => f.endsWith('.mjs'))
   assert.ok(scripts.includes('install-agents.mjs'))
   for (const path of [...scripts.map(f => 'scripts/' + f),
@@ -209,25 +209,51 @@ test('单一映射、两份角色和项目安装脚本随包分发', () => {
   assert.match(guide, /--open/)
   assert.match(guide, /\.cursor\/.*agent-transcripts\/.*create-skill.*\/loop.*cloud agents/)
   assert.doesNotMatch(guide, /setup was skipped|pstack-models\.mdc/)
-  for (const file of existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')) : []) {
-    const body = readFileSync(join(parts, file), 'utf8').trim()
-    assert.equal(guide.split(body).length, 2, file)
-  }
+  assert.ok(Buffer.byteLength(guide) <= 4000)
+  const files = readdirSync(parts).filter(f => f.endsWith('.md')).sort()
+  const links = [...guide.matchAll(/^\[Read\]\((.+)\)$/gm)].map(m => m[1])
+  assert.deepEqual(links, files)
+  const modules = files.map(file => {
+    const body = active('docs/harness/' + file)
+    assert.equal(body, readFileSync(join(parts, file), 'utf8'))
+    assert.ok(Buffer.byteLength(body) <= 7000, file)
+    assert.ok(!guide.includes(body.trim()), file)
+    assert.ok(guide.includes(body.split('\n')[0] + '\n\n[Read](' + file + ')'), file)
+    for (const [, target, anchor] of body.matchAll(/\]\(([^)#]*)#([\w-]+)\)/g)) {
+      const text = active('docs/harness/' + (target || file))
+      const headings = [...text.matchAll(/^#+ (.+)$/gm)].map(m => m[1].toLowerCase().replaceAll(' ', '-'))
+      assert.ok(headings.includes(anchor), file + ' -> ' + target + '#' + anchor)
+    }
+    return body
+  }).join('\n')
   const entry = readFileSync(join(pkg, 'skills/poteto-mode/workflow.md'), 'utf8')
-  assert.ok(guide.includes('(../../skills/poteto-mode/workflow.md#subagents)'))
+  assert.ok(modules.includes('(../../skills/poteto-mode/workflow.md#subagents)'))
   assert.match(entry, /## Subagents\n[\s\S]+\*\*Fresh subagents by default\.\*\*/)
   for (const term of ['spawn_agent', 'task_name', 'message', 'agent_type', 'fork_turns: "none"',
     'fork_turns: "all"', 'worker.md', 'project-preferences.mjs', 'comment-sicko', 'poteto-agent',
     'send_message', 'followup_task', 'list_agents']) {
-    assert.ok(guide.includes(term), term)
+    assert.ok(modules.includes(term), term)
+  }
+})
+
+test('所有工作流和指南中的 Codex 锚点都能在索引定位到一个独立模块', () => {
+  const index = active('docs/harness/codex.md')
+  const anchors = [...index.matchAll(/^#{2,3} (.+)\n\n\[Read\]\(/gm)]
+    .map(m => m[1].toLowerCase().replaceAll(' ', '-'))
+  assert.equal(new Set(anchors).size, anchors.length)
+  for (const file of readdirSync(pkg, { recursive: true }).filter(path => path.endsWith('.md'))) {
+    for (const [, target, anchor] of active(file).matchAll(/\]\(([^()\s]*codex\.md)#([^)]+)\)/g)) {
+      assert.equal(resolve(pkg, dirname(file), target), join(pkg, 'docs/harness/codex.md'), file)
+      assert.ok(anchors.includes(anchor), file + ' -> #' + anchor)
+    }
   }
 })
 
 test('所有要求后台派发的上游入口都指向包含等待和结果复核规则的说明', () => {
-  const guide = readFileSync(join(pkg, 'docs/harness/codex.md'), 'utf8')
+  const guide = active('docs/harness/05-delegation.md')
   const mapping = guide.split('\n').find(line => line.startsWith('| `run_in_background: true` |'))
   assert.ok(mapping?.includes('spawn_agent') && mapping.includes('wait_agent'), '缺少后台派发映射')
-  assert.match(guide, /`FINAL_ANSWER`/)
+  assert.match(active('docs/harness/09-lifecycle.md'), /`FINAL_ANSWER`/)
   for (const skill of readdirSync(join(pkg, 'skills'))) {
     const body = readFileSync(join(pkg, 'skills', skill, 'SKILL.md'), 'utf8')
     if (skill !== 'setup-pstack' && active('skills/' + skill + '/workflow.md').includes('run_in_background: true')) {

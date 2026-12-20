@@ -1,4 +1,4 @@
-import { buildSkills } from './adapt-skills.mjs'
+import { buildSkills, readBudget } from './adapt-skills.mjs'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -25,18 +25,25 @@ const manifest = {
   skills: './skills/'
 }
 
-// 独立维护各项适配，安装包始终只有一份工具映射。
+// 保留工作流引用的标题锚点，正文只在选中对应步骤时读取。
 function buildGuide(next) {
   const source = join(root, 'adapter/docs/harness')
   const parts = join(source, 'parts')
-  const files = existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')).sort() : []
-  const sections = [
-    readFileSync(join(source, 'codex.md'), 'utf8'),
-    ...files.map(file => readFileSync(join(parts, file), 'utf8'))
-  ]
   const dest = join(next, 'docs/harness')
   mkdirSync(dest, { recursive: true })
-  writeFileSync(join(dest, 'codex.md'), sections.map(s => s.trim()).join('\n\n') + '\n')
+  const sections = [readFileSync(join(source, 'codex.md'), 'utf8').trim()]
+  const files = readdirSync(parts).filter(f => f.endsWith('.md')).sort()
+  if (!files.length) throw Error('Missing Codex modules')
+  for (const file of files) {
+    const body = readFileSync(join(parts, file), 'utf8')
+    const heading = body.match(/^#{2,3} [^\n]+(?=\n\n\S)/)?.[0]
+    if (!heading || Buffer.byteLength(body) > readBudget) throw Error('Invalid or oversized Codex module: ' + file)
+    sections.push(heading + '\n\n[Read](' + file + ')')
+    writeFileSync(join(dest, file), body)
+  }
+  const index = sections.join('\n\n') + '\n'
+  if (Buffer.byteLength(index) > readBudget) throw Error('Oversized Codex index')
+  writeFileSync(join(dest, 'codex.md'), index)
 }
 
 if (existsSync(target) && !existsSync(join(target, marker))) throw Error('Not a generated directory: ' + target)

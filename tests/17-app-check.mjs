@@ -32,7 +32,7 @@ export async function probeWorkflow({ request, nextMessage, cwd, samples, skills
     if (configured) {
       const root = "'" + project.replaceAll("'", "'\\''") + "'"
       actions.unshift(read('node scripts/project-preferences.mjs --project ' + root + ' --open figure-it-out', 'open'),
-        read("sed -n '/^## Task progress$/,/^## /p' docs/harness/codex.md", 'guide'))
+        read('cat docs/harness/17-progress.md', 'guide'))
       // Plan 分支故意发起一次不允许的调用，验证宿主会拒绝。
       actions.push(call('update_plan', { plan: first }, 'start'))
     }
@@ -67,7 +67,7 @@ export async function probeWorkflow({ request, nextMessage, cwd, samples, skills
     const output = id => results.find(r => r.call_id === id).output
     if (configured) {
       assert.match(output('open'), /Process exited with code 0[\s\S]*Open a todolist/)
-      assert.match(output('guide'), /In Plan mode[\s\S]*do not call .update_plan/)
+      assert.match(output('guide'), /^## Task progress$[\s\S]*In Plan mode[\s\S]*do not call .update_plan/m)
     }
     assert.match(output('checklist'), /Process exited with code 0/)
     if (configured && mode === 'default') {

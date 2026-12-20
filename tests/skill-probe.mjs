@@ -5,16 +5,17 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { dirname, join, relative } from 'node:path'
 
-const guide = '../../docs/harness/codex.md'
+const harness = '../../docs/harness/'
+const guide = harness + 'codex.md'
 
-function guidePath(entry) {
+function workflow(entry, ...modules) {
   const link = entry.match(/\[[^\]\n]*\]\(([^()\n]*codex\.md)\)/)?.[1]
   assert.equal(link, guide, 'Missing or incorrect Codex guide link')
-  return guide
+  return ['workflow.md', guide, ...modules.map(file => harness + file)]
 }
 
 function investigation(entry) {
-  return ['workflow.md', guidePath(entry), 'playbooks/investigation.md',
+  return [...workflow(entry, '17-progress.md', '18-readonly.md'), 'playbooks/investigation.md',
     '../why/SKILL.md', '../why/workflow.md', '../unslop/SKILL.md', '../unslop/workflow.md']
 }
 
@@ -36,6 +37,7 @@ function entrySegments(entry, workdir, path) {
     next = last + 1
   }
   assert.equal(next, count + 1, 'Incomplete entry ranges: ' + path)
+  if (path === guide) assert.equal(parts.length, 1, 'Expected one index read')
   return parts
 }
 
@@ -83,6 +85,7 @@ function verifyRead(workdir, dir, path, body) {
   assert.deepEqual(file, readFileSync(packaged), 'Cache differs from package: ' + path)
   assert.deepEqual(Buffer.from(body), file, 'Tool output differs from cache: ' + path)
   console.log('Scripted', path, file.length, 'bytes verified')
+  return file.length
 }
 
 export async function openProbe(codexHome) {
@@ -199,7 +202,17 @@ export async function openProbe(codexHome) {
           const part = readResult(samples[i], samples[i + 1], calls[i], path)
           bodies.set(path, (bodies.get(path) ?? '') + part)
         })
-        for (const path of paths) verifyRead(workdir, dir, path, bodies.get(path))
+        const links = (bodies.get(guide) ?? '').matchAll(/\[[^\]\n]+\]\(([\w-]+\.md)(?:#[^)\n]+)?\)/g)
+        const indexed = new Set(Array.from(links, ([, file]) => harness + file))
+        let adapterBytes = 0
+        for (const path of paths) {
+          const bytes = verifyRead(workdir, dir, path, bodies.get(path))
+          if (!path.startsWith(harness)) continue
+          if (path !== guide) assert.ok(indexed.has(path), 'Missing Codex index link: ' + path)
+          assert.ok(bytes <= 7000, path)
+          adapterBytes += bytes
+        }
+        if (route === investigation) console.log('Investigation Codex index and modules:', adapterBytes, 'bytes')
       }
       for (const dir of ['poteto-mode', 'poteto-help', 'statechart']) await run(dir)
       await run('setup-pstack')
@@ -213,24 +226,29 @@ export async function openProbe(codexHome) {
           script(items) { samples.length = 0; nextCall = () => items[samples.length] }
         })
       }
-      await run('statechart', entry => ['workflow.md', guidePath(entry)], join(cwd, 'setup project'),
+      await run('statechart', workflow, join(cwd, 'setup project'),
         '只验证工作流截断后的分段补读，不运行模型检查。')
       console.log('Verified statechart recovery after truncated --open.')
       // 仅读取已安装的调度规则与调用路径，不创建真实计划。
-      await run('poteto-mode', entry => ['workflow.md', guidePath(entry), 'playbooks/autonomous-run.md',
+      await run('poteto-mode', entry => [...workflow(entry, '23-automation.md', '23-heartbeat.md', '23-cron.md'),
+        'playbooks/autonomous-run.md',
         '../../docs/guide/06-verify-and-ship.md', '../maintain-verification-skill/SKILL.md',
         '../maintain-verification-skill/workflow.md'], join(cwd, 'setup project'),
         '只核对当前会话定时跟进与独立项目巡检的入口，不创建任务。')
       console.log('23 Verified installed scheduling guide and project entry. No schedules created.')
-      await run('poteto-mode', entry => ['workflow.md', guidePath(entry), 'playbooks/opening-a-pr.md',
+      await run('poteto-mode', entry => [...workflow(entry, '24-access.md', '24-pr.md'), 'playbooks/opening-a-pr.md',
         'playbooks/babysit.md', 'references/bugbot-triage.md'], join(cwd, 'setup project'),
         '只检查 PR 工作流的安装内容，不访问远端或执行 PR 操作。')
       console.log('24 Verified installed PR workflow and playbooks. Read-only, no remote writes.')
       const checkHistory = '只验证安装包内容，不调用会话接口，不写入个人偏好。'
-      await run('poteto-mode', entry => ['workflow.md', guidePath(entry),
+      await run('poteto-mode', entry => [...workflow(entry, '25-history.md'),
         'playbooks/session-pickup.md', 'playbooks/pause-safely.md'], join(cwd, 'setup project'), checkHistory)
-      for (const dir of ['recall', 'reflect', 'automate-me']) {
-        await run(dir, entry => ['workflow.md', guidePath(entry)], join(cwd, 'setup project'), checkHistory)
+      for (const [dir, ...modules] of [
+        ['recall', '25-history.md', '25-selection.md'],
+        ['reflect', '25-history.md', '25-skills.md'],
+        ['automate-me', '25-history.md', '25-selection.md', '25-skills.md']
+      ]) {
+        await run(dir, entry => workflow(entry, ...modules), join(cwd, 'setup project'), checkHistory)
       }
       console.log('25 Verified installed pickup, pause, recall, reflect and automate-me files. No user history read.')
     }

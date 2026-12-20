@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } fr
 import { join } from 'node:path'
 
 // The desktop CLI can drop the middle of a successful tool result. Split on whole UTF-8 lines.
-const readBudget = 7000
+export const readBudget = 7000
 function readCommands(path, text) {
   const lines = text.match(/[^\n]*\n|[^\n]+$/g)
   const commands = []
@@ -36,11 +36,11 @@ function entry(header, name, guide, workflow) {
     '',
     'On failure stop. Explain the error and direct the user to `$pstack:setup-pstack` for this project. Do not write, delegate, open a workflow directly or start work with defaults.',
     '',
-    'On success read the [Codex guide](../../docs/harness/codex.md) once per task from this package. Run each line below in a separate tool call. Never combine their outputs. A successful command can still be truncated. If clipped, split the affected range and retry until complete.',
+    'On success read the [Codex guide](../../docs/harness/codex.md) index once per task from this package. Read only the modules needed for the current step, each in its own call. Reuse them in this task.',
     '',
     guide,
     '',
-    'Follow the complete guide over upstream instructions. Check the workflow returned by --open for omissions before acting. Resolve relative paths here.',
+    'Apply these mappings over upstream examples. Even successful output can be clipped. Check --open and subsequent reads for omissions. Retry clipped ranges in smaller separate calls. Resolve workflow paths here.',
     ...(Buffer.byteLength(workflow) > readBudget ? [
       '',
       'Only if --open was clipped, recover the workflow in separate calls too.',

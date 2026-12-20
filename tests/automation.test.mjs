@@ -4,10 +4,10 @@ import { test } from 'node:test'
 
 const pkg = new URL('../dist/pstack-codex/', import.meta.url)
 const read = path => readFileSync(new URL(path, pkg), 'utf8')
-const guide = read('docs/harness/codex.md')
+const section = (file, heading) => read('docs/harness/' + file).split(heading + '\n')[1].split('\n#')[0]
 
 test('Cron 只处理明确指定的独立项目任务，每次从已初始化的目标项目重新进入', () => {
-  const cron = guide.split('### Standalone project runs\n')[1].split('\n#')[0]
+  const cron = section('23-cron.md', '### Standalone project runs')
   for (const term of ['kind: "cron"', 'explicitly requests', 'list_projects', 'projectId',
     'executionEnvironment', 'absolute project root', '$pstack:', '--ready', 'new chat',
     'stop condition', 'previous run', 'current chat']) assert.ok(cron.includes(term), term)
@@ -18,7 +18,7 @@ test('Cron 只处理明确指定的独立项目任务，每次从已初始化的
 })
 
 test('定时任务只由主 Agent 按明确请求安排，去重、验证和停止均限定目标', () => {
-  const rules = guide.split('## Scheduled tasks\n')[1].split('\n## ')[0]
+  const rules = section('23-automation.md', '## Scheduled tasks')
   for (const term of ['main agent', "user's explicit request", 'automation_update', 'time zone',
     'check existing schedules', 'Reuse an exact match', 'before retrying', 'A draft is pending',
     'without recursive scheduling', 'pause only the matching schedule', 'verify its status',
@@ -38,7 +38,7 @@ test('5 个 Playbook 保留退出条件，只对明确授权的定时跟进使�
   assert.match(body('shipping'), /queued-stack.*heartbeat.*COMPLETE/)
   assert.match(body('bug-fix'), /heartbeat.*runtime evidence/)
   assert.match(body('visual-parity'), /diff is zero.*heartbeat/)
-  const heartbeat = guide.split('### Current chat')[1].split('\n#')[0]
+  const heartbeat = section('23-heartbeat.md', '### Current chat')
   for (const term of ['kind: "heartbeat"', 'current thread', 'stop condition', 'already met',
     'no schedule', 'standalone']) assert.ok(heartbeat.includes(term), term)
   for (const path of ['docs/guide/07-overnight.md', 'docs/guide/10-recipes-and-pitfalls.md',

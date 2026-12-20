@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const pkg = new URL('../dist/pstack-codex/', import.meta.url)
-const guide = readFileSync(new URL('docs/harness/codex.md', pkg), 'utf8')
+const guide = readFileSync(new URL('docs/harness/25-selection.md', pkg), 'utf8')
 const helper = fileURLToPath(new URL('scripts/history-scope.mjs', pkg))
 const example = JSON.parse(guide.split('### Recall selection')[1].split('```json\n')[1].split('\n```')[0])
 const { since, until, threads: [candidate] } = example

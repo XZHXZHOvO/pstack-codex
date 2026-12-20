@@ -83,11 +83,17 @@ Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
-2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行 [项目检查](adapter/scripts/project-preferences.mjs) 的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 按合并后的[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)解释工作流。此约束依靠入口和脚本执行，Codex 不会拦截直接读取本地 Markdown 的行为。
+2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行[项目检查](adapter/scripts/project-preferences.mjs)的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 每个任务读一次 Codex 索引，按当前步骤补读规则。Codex 不会拦截直接读取本地 Markdown 的行为。
 3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
 4. 完成项目设置后，若当前会话还看不到角色，或 `spawn_agent` 没有 `agent_type`，主 Agent 可在授权范围内用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
 
 默认显式传 `fork_turns: "none"`。只有任务依赖大量难以准确转述的历史决定时才用 `"all"`。这两个选项控制对话历史。分配并行写入范围时应单独核对工作目录。
+
+### 适配规则怎么按需读
+
+构建时，[索引说明](adapter/docs/harness/codex.md)加上[各个模块](adapter/docs/harness/parts)的首标题和链接，生成包里的 `docs/harness/codex.md`。原有标题链接继续有效。模块正文单独放在索引旁，每份最多 7,000 字节。这个上限是本项目的构建检查。实际工具输出仍可能被截断，入口要求分段补读。
+
+只读调查先读索引，再读[任务进度](adapter/docs/harness/parts/17-progress.md)和[只读权限](adapter/docs/harness/parts/18-readonly.md)。如果随后要检查 PR，再补读[权限](adapter/docs/harness/parts/24-access.md)和[检查步骤](adapter/docs/harness/parts/24-pr.md)。同一任务复用已读内容。模块由 Agent 按提示选择，测试会分别检查文件内容和索引链接。
 
 ## 派发后什么时候等
 
@@ -167,7 +173,7 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 - [包完整性](tests/package.test.mjs) 验证来源、许可、打包文件、相对路径和向导中的旧指令。适配过的内容核对目标行为，其他文件逐项核对上游 Git 对象。[安装测试](tests/install-agents.test.mjs) 覆盖重复运行、补装、冲突、用户配置目录和符号链接。
 - [项目检查](tests/project-preferences.test.mjs) 逐个运行 59 个工作流的 `--open`，核对初始化前后返回的内容和项目隔离。[引导测试](tests/15-app-check.mjs) 在 Plan 模式使用结构化问题取消，在默认模式用文字改选。App Server 实际发出写入请求，测试先拒绝，用户模拟回复后再次授权。每版日志中预期出现一次 `rejected by user`。
-- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 显式选择长 Skill，再用独立只读会话验证 `poteto-mode`、`codex.md`、`investigation.md`、`why`、`unslop` 这条路径。较长说明按完整行分段读取，合并回传后与安装缓存和生成包逐字节核对。
+- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 在调查路径中核对索引、进度与只读模块，输出三者的字节数。另用 `statechart` 刻意触发正文截断，按入口给出的行号补读，逐字节核对安装缓存和生成包。
 - [派发探针](tests/dispatch-probe.mjs) 在临时环境启用 `multi_agent_v2`，使用两个受信任的 Git 项目，只有一个运行安装器。每版 CLI 测 2 个角色 × 2 种安装状态 × 2 种历史策略。核对真实子线程、`agent_role`、开发者指令、任务简报、随机标记、工作目录和父任务收到的结果。
 - 同一探针还会在任务运行中把读取范围从两个文件缩小到一个，核对实际命令和返回的随机值。后续任务默认在独立新线程接收交接材料。另设对照，确认消息会在已完成的线程排队，`followup_task` 可以唤醒它。这个对照只验证工具能力。
 - 后台运行测试要求子线程先读完 `worker.md`，主线程随后读完自己的随机值，子线程才能继续读另一个文件并回报。主线程再读源文件复核。一组等报告，另一组继续执行普通命令并故意让子线程报错。日志显示实际是否调用了 `wait_agent`，以及复核接受或拒绝了哪份报告。
@@ -179,10 +185,10 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 | Skill | 上游 Claude Code 生成包 | Pstack 的 Codex 生成包 |
 | --- | --- | --- |
-| poteto-mode | 8000 / 11426 | 1693 / 1693 |
-| poteto-help | 8000 / 16148 | 1619 / 1619 |
+| poteto-mode | 8000 / 11426 | 1468 / 1468 |
+| poteto-help | 8000 / 16148 | 1394 / 1394 |
 | setup-pstack | 8000 / 8939 | 5441 / 5441 |
-| statechart | 8000 / 13297 | 1711 / 1711 |
+| statechart | 8000 / 13297 | 1486 / 1486 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 

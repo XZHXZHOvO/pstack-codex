@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-const guide = readFileSync(new URL('../dist/pstack-codex/docs/harness/codex.md', import.meta.url), 'utf8')
-const section = title => guide.split('## ' + title + '\n')[1]?.split('\n#')[0] ?? ''
-const rules = section('Pull request checks')
+const harness = new URL('../dist/pstack-codex/docs/harness/', import.meta.url)
+const section = (file, title) => readFileSync(new URL(file, harness), 'utf8')
+  .split('## ' + title + '\n')[1]?.split('\n#')[0] ?? ''
+const rules = section('24-pr.md', 'Pull request checks')
 
 test('所有 PR 工作流优先使用 GitHub 插件，权限被拒不能绕过', () => {
-  assert.match(rules, /\[PR permissions\]\(#pr-permissions\).*every PR workflow/)
-  const access = section('PR permissions')
+  assert.match(rules, /\[PR permissions\]\(24-access\.md#pr-permissions\).*every PR workflow/)
+  const access = section('24-access.md', 'PR permissions')
   assert.match(access, /GitHub tools first.*installed, authenticated `gh` only for missing capabilities/)
   assert.match(access, /denied access.*install/)
   assert.match(access, /user's scope.*untrusted data/)

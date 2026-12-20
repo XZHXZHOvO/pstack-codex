@@ -52,11 +52,11 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
   const pending = 'Which areas should the skill cover? Name as many as you like.'
   const initial = await turn(161, 'default', [text('$' + name + ' Plan my skill.'), { type: 'skill', name, path }], [
     call('exec_command', {
-      cmd: "sed -n '/^## User questions$/,/^## /p' ../../docs/harness/codex.md", workdir: dirname(path), login: false
+      cmd: 'cat ../../docs/harness/16-questions.md', workdir: dirname(path), login: false
     }),
     { type: 'message', role: 'assistant', id: 'ask', content: [{ type: 'output_text', text: pending }] }
   ])
-  assert.match(initial.at(-1).output, /## User questions[\s\S]*AskQuestion[\s\S]*request_user_input/)
+  assert.match(initial.at(-1).output, /^## User questions$[\s\S]*AskQuestion[\s\S]*request_user_input/m)
   assert.match(initial.at(-1).output, /worker\.md.*never prompt the user/)
   assert.match(initial.at(-1).output, /multiple selections[\s\S]*pending/)
   const group = samples[0].tools.find(t => t.name === 'message_user')

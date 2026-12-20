@@ -1,78 +1,17 @@
 # Pstack · Codex adapter by xzh
 
-Read this entire guide. If tool output is clipped, read consecutive line ranges (for example with `sed -n '1,35p'` and `sed -n '36,70p'`) until the end. Use it for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
+Use this index once per task after the skill's `--open` check. Follow the current request, project rules, permissions and live tool schemas. These mappings take precedence over upstream examples. No workflow authorizes delegation or external actions.
 
 ## Read the next step
 
-Resolve the package root from this file (`../../`) or the active `skills/<name>/SKILL.md` (`../../`). Stay in that copy, even if another pstack is installed. The user's project and the package root are different locations.
+Stay in the active package (`../../` from this file). Read the selected `skills/poteto-mode/playbooks/<slug>.md` or enter the routed `skills/<name>/SKILL.md` (including principles) and follow its project check. Find sections in its returned workflow. On project change start from the entry again. Never mix plugin copies, bypass setup or initialize implicitly. Workers report failed checks to the parent.
 
-- A Playbook lives at `skills/poteto-mode/playbooks/<kebab-case-title>.md`. Read the one matched by the entry's Playbooks section.
-- For a routed skill, including `/name` or a named principle, read `skills/<name>/SKILL.md` in full when needed. Run its project check and follow the returned instructions in the same task. Use the current host's skill reader if available, otherwise use `exec_command` to read the resolved file. Check for truncated output and continue until complete. A read alone starts no child task.
-- Follow the selected Playbook's routing conditions. If a referenced file is missing, report the missing path. Never substitute a different plugin version.
+Read this index in full. Before each action read only its matching modules below, relative to this file. A link to a heading here requires the module under it. Reuse completed reads within this task. Read one file per tool call. If clipped, retry smaller line ranges until complete. If unavailable, report the missing path and skip the affected action.
 
-Some upstream examples still refer to `.cursor/`, `agent-transcripts/`, `create-skill`, `/loop` and cloud agents. These are not Codex defaults. Do not use them as configuration targets, guess equivalent paths or claim access to history, scheduled runs or remote workers. Use only verified, authorized capabilities. If an equivalent is unavailable, explain which step cannot run and continue independent work.
+- Playbook or task list → Task progress. Investigation or read-only work → also Read-only work.
+- Before spawning → Task progress, Delegation, Collect background results, Project preferences (`--ready`), model, effort and tier. For messaging, results or handoff → Collect background results.
+- Rules or user questions → the matching module. Before using `cursor-team-kit` or substitutes → External workflow checks.
+- Schedules → Scheduled tasks plus the requested type. PR work → PR permissions, then Pull request checks when checking.
+- History → Session history. Searching across chats → also Recall selection. Drafting or editing skills → Skill changes. Never expand history scope or persist chat-only decisions.
 
-## Project initialization
-
-Every workflow except [setup-pstack](../../skills/setup-pstack/SKILL.md) requires successful setup in this project. The entry checks it with `--open`. Never start from an unverified workflow file, defaults, a user directory or another project's settings. Stop and direct the user to `$pstack:setup-pstack` if a check fails. A worker reports this to its parent. Never initialize as a side effect of a task.
-
-Once the entry has succeeded, resolve references to sections of that skill (such as the Principles index) in its returned workflow. On a project change, start from the entry again for the new root. The standalone setup skill handles preview, questions, confirmation, installation and rollback.
-
-## Delegation
-
-Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is authorized. Use the actual schema. If the tool is absent, do the work locally where possible and report any missing independent check.
-
-| Cursor | Codex |
-| --- | --- |
-| Task description | A unique `task_name` using lowercase words, digits and underscores if supported. Keep the returned child identifier for messages and results. |
-| Prompt and file attachments | A self-contained `message` with absolute file paths accessible to the child. |
-| `subagent_type` | Choose the role below. Naming a task never selects a role. |
-| `readonly` | Use available read-only controls and explicitly limit scope. A brief alone does not enforce a sandbox. |
-| `run_in_background: true` | Use `spawn_agent` without the Cursor flag. Continue independent work. Use `wait_agent` only for a missing result that blocks progress. |
-| `environment`, `cloud_base_branch` | Omit unsupported fields. Check the actual workspace and branch. Never assume a separate checkout or a cloud machine. Assign disjoint writes. |
-| Upstream model rules | Use [project preferences](#project-preferences) for Codex models and effort. Ignore Cursor slugs, budget shifts and per-task effort adjustments. Report unavailable model diversity. |
-
-### Choose a role
-
-- Direct Playbook delegate → `poteto-agent`. The main Agent retains planning, routing, dispatch and review.
-- `no-comments` → `comment-sicko`. Limit edits to comments within the stated scope. Never change application logic. Report files, deletion count, `MUST KILL` flags and skips.
-- `generalPurpose`, including `swarm`, `how` and `interrogate` → use a general Agent. Omit `agent_type`. Respect any more specific workflow role.
-
-For a custom role, pass `agent_type` only when both the parameter and the intended project role are available. After successful setup, if the role is unavailable or the parameter is absent, use a general Agent without `agent_type`. If the host explicitly rejects the role before creating a child, retry once without it. Never duplicate a possibly live task.
-
-**Fallback brief.** Give the general Agent the absolute path to `templates/agents/<role>.toml` inside this package. Require it to read and follow the role's `developer_instructions` after reading the worker rules. Include the role's duties, boundaries and required output explicitly. If it cannot access the file, supply the instructions yourself. Distinguish native roles, delegated roles by brief, and ordinary general tasks in the report.
-
-### Send a standalone brief
-
-Start `message` with this exact line, replacing the placeholder with the absolute path.
-
-```text
-Read <package>/skills/poteto-mode/worker.md before anything else.
-```
-
-Then state the goal, role, relevant decisions, absolute paths, allowed files, forbidden changes, verification method and expected evidence. For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and this guide and require the child to follow the entry, including its project check, and read the returned workflow and guide before work.
-
-### Collect background results
-
-1. Dispatch independent tasks up to the host's concurrency limit before waiting. Track each returned target, its scope and expected evidence. Continue your own independent work without duplicating a worker's assignment.
-2. At a dependency, check for a `FINAL_ANSWER` from the required target. If missing, wait when supported. A wake-up may concern a different task. Recheck the target after a notification or timeout. Avoid polling. If the host only supports serial execution, disclose that limit.
-3. Before relying on a report, compare it with the latest brief and the actual diff, output or source. Resolve discrepancies or report the gap. Apply the workflow's completion rule across all required results. Keep the session active until the required work is accounted for. Never assume workers survive session exit.
-
-### Update an existing task
-
-Use the target returned by `spawn_agent` (for example `/root/review`). Check the tools available on each side. The child may lack a tool that the parent has.
-
-- **Running.** Use `send_message` with `target` and `message`. State what changed, which earlier instruction it replaces, the remaining scope and what evidence to return. A message cannot undo an action already in progress. If the task finishes before applying the update, check its report and state before proceeding.
-- **Missing information.** The child pauses only the affected work. If it can message the parent, send the specific question to the parent and wait for the answer when supported. Otherwise return the missing input, work completed and any pending changes in the final report. Never guess the missing scope.
-- **Completed.** Check the latest report or `list_agents` if available. `send_message` alone does not start a turn. Apply the handoff rule below even when the previous report requested missing information.
-- **Verification.** Match the report to the target and latest instruction. Check the actual diff or tool evidence against both the allowed and excluded files. A successful send or a wait notification alone cannot confirm compliance. If messaging is unavailable, collect the current result and reconcile it before reassigning work. Avoid two writers on the same files.
-
-### Hand off a new task
-
-Follow [Fresh subagents by default](../../skills/poteto-mode/workflow.md#subagents). For a fix round, follow-up, retry or next queue item, call `spawn_agent` with a fresh task name. Include the original brief, every later directive, the prior agent's report and its branch. Identify which instructions supersede earlier ones.
-
-Use `followup_task` on the previous target only when the work needs state held by that child **and** moving that state would be costly. Examples include its checkout, uncommitted changes or a process it still runs. If the report and branch suffice, start fresh. When resuming, state the applicable constraints and the next action explicitly.
-
-### Choose history independently of role
-
-Explicitly set `fork_turns: "none"` when supported. Use it for parallel work, independent reviews, investigations and comment cleanup. Choose `fork_turns: "all"` only when the task needs substantial prior discussion that cannot be reliably summarized. State the reason, still provide a scoped brief and omit incompatible overrides. If the field is unavailable, omit it and report that history isolation is unverified. Check the working directory separately. Conversation history does not determine file isolation.
+Upstream `.cursor/`, `agent-transcripts/`, `create-skill`, `/loop` and cloud agents are not Codex defaults. Use only verified, authorized capabilities.

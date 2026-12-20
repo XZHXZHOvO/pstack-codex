@@ -19,7 +19,10 @@ test('安装包保留 Opening a PR 的三个完整待办，deslop 链接指向�
   assert.match(work, /^Work from .*worktree.*trunk.*deslop.*small.*commits/s)
   const guide = new URL(work.match(/\[External workflow checks\]\(([^)]+)\)/)[1], book)
   assert.equal(guide.href, new URL('docs/harness/codex.md#external-workflow-checks', pkg).href)
-  assert.match(readFileSync(guide, 'utf8'), /^## External workflow checks\n[\s\S]*`deslop`.*git diff --check/m)
+  const section = readFileSync(guide, 'utf8').split(/^## External workflow checks\n/m)[1].split('\n#')[0]
+  const target = section.match(/\[Read\]\(([^)]+)\)/)[1]
+  assert.match(target, /^19-dependencies\.md(#external-workflow-checks)?$/)
+  assert.match(readFileSync(new URL(target, guide), 'utf8'), /^## External workflow checks\n[\s\S]*`deslop`.*git diff --check/m)
 })
 
 test('标题和六个可选小节沿用上游格式，未授权只返回本地草稿', () => {

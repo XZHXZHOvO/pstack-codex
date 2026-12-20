@@ -55,7 +55,8 @@ async function discover(probe) {
     assert.equal(data.length, 1)
     assert.deepEqual(data[0].errors, [])
     const discovered = data[0].skills.filter(s => s.pluginId === id)
-    await probe.exercise(discovered, request, nextMessage, home, reference)
+    const answer = (id, result) => server.stdin.write(JSON.stringify({ id, result }) + '\n')
+    await probe.exercise(discovered, request, nextMessage, home, reference, answer)
     return discovered
   } finally {
     server.stdin.end()

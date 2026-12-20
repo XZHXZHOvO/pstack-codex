@@ -1,6 +1,6 @@
 // 仅用本机模拟端点。调查路径由测试指定，Codex 实际执行只读命令。
 import assert from 'node:assert/strict'
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
+import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { dirname, join } from 'node:path'
@@ -68,7 +68,7 @@ export async function openProbe(codexHome) {
   ].join('\n'))
   return {
     close() { server.close(); server.closeAllConnections() },
-    async exercise(skills, request, nextMessage, cwd, reference) {
+    async exercise(skills, request, nextMessage, cwd, reference, answer) {
       let callId = 10
       async function run(dir, route) {
         const skill = skills.find(s => s.name.endsWith(':' + dir))
@@ -118,7 +118,16 @@ export async function openProbe(codexHome) {
         paths.forEach((path, i) => verifyRead(samples[i], samples[i + 1], calls[i], path))
       }
       for (const dir of ['poteto-mode', 'poteto-help', 'statechart', 'setup-pstack']) await run(dir)
-      if (!reference) await run('poteto-mode', investigation)
+      if (reference) return
+      await run('poteto-mode', investigation)
+      // 用同一个隔离的 App Server 验证各工作流，各场景自行开启新线程。
+      const checks = readdirSync(new URL('.', import.meta.url)).filter(f => /^\d+-app-check\.mjs$/.test(f))
+      for (const file of checks.sort()) {
+        const { probeWorkflow } = await import('./' + file)
+        await probeWorkflow({ request, nextMessage, answer, cwd, samples, skills,
+          script(items) { samples.length = 0; calls = items }
+        })
+      }
     }
   }
 }

@@ -2,6 +2,8 @@
 
 Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is authorized. Use the actual schema. If the tool is absent, do the work locally where possible and report any missing independent check.
 
+Before each `spawn_agent`, read [Rule scope and precedence](14-rule-scope.md#rule-scope-and-precedence) and check the rules for this assignment. Pass a working directory field only if supported.
+
 | Cursor | Codex |
 | --- | --- |
 | Task description | A unique `task_name` using lowercase words, digits and underscores if supported. Keep the returned child identifier for messages and results. |
@@ -30,7 +32,11 @@ Start `message` with this exact line, replacing the placeholder with the absolut
 Read <package>/skills/poteto-mode/worker.md before anything else.
 ```
 
-Then state the goal, role, relevant decisions, absolute paths, allowed files, forbidden changes, verification method and expected evidence. For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and `docs/harness/codex.md`. Require the child to follow the entry, including its project check, and read the returned workflow, index and applicable modules before work.
+Then state the goal, role, relevant decisions, absolute working directory, absolute paths to allowed files, forbidden changes, verification method and expected evidence. Include only the applicable constraints for each allowed path and identify the deciding scope for any conflict.
+
+Require the child to verify its working directory and rules before work, setting the directory per command if needed. If a mismatch remains, the child must report it to the parent and pause only the affected work.
+
+For `poteto-agent` include the full paths to `skills/poteto-mode/SKILL.md` and `docs/harness/codex.md`. Require the child to follow the entry, including its project check, and read the returned workflow, index and applicable modules before work.
 
 ### Choose history independently of role
 

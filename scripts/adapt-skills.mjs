@@ -61,7 +61,7 @@ function adaptWorkflow(name, body) {
     body = replace(body, /^3\. Pick the runners .*$/m,
       '3. Use the project implementation preference for candidates. Run at least two independent attempts when authorized. Report missing model diversity and use distinct models only when explicitly requested and supported.')
     return replace(body, /^After all Phase B candidates complete, .*$/m,
-      'After Phase B, use a read-only judge from a different provider only when authorized and available. Have it score each candidate by path on the rubric and recommend a base. Otherwise report that cross-provider judging was skipped. Never substitute a same-provider verdict.')
+      'Check the available models once. Reuse the session list or call `list_agent_models` if available. If an authorized model comes from a different vendor than the parent model, ask one read-only judge to score each candidate by path against the rubric and recommend a base. If no model qualifies, the vendor is unclear or the judge fails, skip the judge and continue to Phase D. Note the skip briefly in the synthesis. Do not retry, change setup or ask the user to enable a judge.')
   }
   if (name === 'interrogate') return replace(body, /Read the `interrogate reviewers` line in place of `arena runners`\./,
     'Use the project review preference for the adversaries.')

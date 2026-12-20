@@ -85,6 +85,19 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
   }
 })
 
+test('Arena 只检查一次跨厂商裁判，跳过时保留主 Agent 的选择、合并和验证', () => {
+  const workflow = active('skills/arena/workflow.md')
+  const upstream = git('show', lock.commit + ':pstack/skills/arena/SKILL.md').toString()
+  const phase = workflow.match(/## Phase C: Cross-judge\n([\s\S]*?)## Phase D:/)[1]
+  assert.match(phase, /available models once/)
+  assert.match(phase, /authorized.*different vendor.*parent/)
+  assert.match(phase, /one read-only judge.*rubric.*recommend a base/)
+  assert.match(phase, /unclear.*fails.*skip.*Phase D/)
+  assert.match(phase, /Do not.*retry.*setup/)
+  const pick = '## Phase D: Pick a base'
+  assert.equal(workflow.slice(workflow.indexOf(pick)), upstream.slice(upstream.indexOf(pick)))
+})
+
 test('setup 自包含，预览、提问、确认、保存和恢复均使用 Codex 入口', () => {
   const setup = active('skills/setup-pstack/SKILL.md')
   assert.ok(setup.indexOf('--plan') > 0 && setup.indexOf('--plan') < setup.indexOf('--setup'))

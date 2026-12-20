@@ -22,8 +22,8 @@ codex plugin add pstack-codex@pstack-local
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
-2. 显式入口为 `$pstack-codex:poteto-mode`。构建时给涉及 Agent 或模型规则的 16 个入口加入同一份 [Codex 映射说明](adapter/docs/harness/codex.md) 的相对链接。Agent 读取说明，按照当前工具支持的参数派发子任务。没有后台程序拦截 `Task`。
-3. 项目需要原生角色时，在目标仓库调用 `$pstack-codex:setup-pstack`。该入口指向[安装脚本](adapter/scripts/install-agents.mjs)，只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。本阶段只处理角色初始化，模型偏好留到第 15 项。
+2. 显式入口为 `$pstack-codex:poteto-mode`。构建时把[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)合并为 `docs/harness/codex.md`。18 个入口共用这份说明。Agent 读取说明，按照当前工具支持的参数派发子任务。没有后台程序拦截 `Task`。
+3. 项目需要原生角色时，在目标仓库调用 `$pstack-codex:setup-pstack`。该入口指向[安装脚本](adapter/scripts/install-agents.mjs)，只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。用户明确要求保存偏好时，才另外初始化项目内的 `.codex/pstack.json`。
 4. 角色缺失或 `spawn_agent` 没有 `agent_type` 时，主 Agent 直接用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
 
 默认显式传 `fork_turns: "none"`。只有任务依赖大量难以准确转述的历史决定时才用 `"all"`。这两个选项控制对话历史。分配并行写入范围时应单独核对工作目录。
@@ -42,6 +42,37 @@ codex plugin add pstack-codex@pstack-local
 - 修复、追加任务、重试和队列下一项默认新建 Agent。交给它原始简报、此后所有指令、上一轮报告和分支，标明哪些要求已被更新。
 - 只有下一步依赖原 Agent 持有的状态，且迁移成本高，才用 `followup_task` 继续原线程。例如必须操作它仍在运行的进程。只需参考上一轮调查结论时，传递报告即可。
 
+## 项目偏好与撤销
+
+`setup-pstack` 保留已有配置和用户级规则。以下示例需要先构建插件，并把 `project` 换成指定项目的绝对路径。只读检查省略 `--init`。目标文件不存在时，读取返回空偏好。
+
+```bash
+project=/absolute/path/to/project
+prefs=dist/pstack-codex/scripts/project-preferences.mjs
+node "$prefs" --project "$project" --init '{"version":1,"roles":{"review":{"reasoning_effort":"high"}}}'
+node "$prefs" --project "$project"
+```
+
+`implementation`、`review` 和 `worker` 分别用于实现、评审和其他委派。主 Agent 读取偏好并按当前权限和工具参数决策。文件只保存建议，不能授权换模型、购买服务或绕过限制。模型选择与项目角色注册相互独立。
+
+保留每次安装输出的路径和 SHA-256。要撤销某次安装，先检查该次标记为 `Installed` 的文件，确认路径无链接、内容哈希仍匹配后再移除。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
+
+## P1 复核顺序
+
+| 项目 | 检查重点 | 本地验证 |
+| --- | --- | --- |
+| 11 模型 | 对照显式选择、默认继承和未知模型拒绝 | `tests/11-model-probe.mjs` |
+| 12 推理强度 | 对照请求和子线程里的生效值，检查不支持的等级 | `tests/12-effort-probe.mjs` |
+| 13 服务等级 | 两版均缺少子任务独立设置字段，单测父级请求值的继承 | `tests/13-tier-probe.mjs` |
+| 14 规则范围 | 个人、项目、子目录、同级覆盖文件和另一仓库的隔离 | `tests/rules-probe.mjs` |
+| 15 项目设置 | 保存、再次读取、明确授权后的派发、冲突及撤销保护 | `tests/15-setup-probe.mjs` 和单元测试 |
+| 16 用户交互 | 默认模式文字提问、计划模式工具、部分回答和改选 | `scripts/check.mjs` |
+| 17 任务跟踪 | 22 个 Playbook 和 3 个分阶段 Skill。缺少原生工具时保留文字清单，另测模拟宿主的两次更新 | `scripts/check.mjs` 和单元测试 |
+| 18 只读权限 | 临时项目的父子线程均能读取，追加与新建均应被拒绝 | `tests/18-readonly-probe.mjs` |
+| 19 外部依赖 | 检查干净安装与临时测试清单下三个外部 Skill 的可见性 | `tests/19-dependencies-probe.mjs` |
+
+生成初始任务清单可运行 `node dist/pstack-codex/scripts/playbook-steps.mjs feature`，加 `--json` 获取结构化结果。执行时对照原 Playbook 更新状态。缺少 `cursor-team-kit` 时，按[外部检查说明](adapter/docs/harness/parts/19-dependencies.md)记录替代证据和缺口。验证清单可见性不会运行外部 Skill。
+
 ## 从本地复现
 
 本次环境为 macOS、Node.js 26.5.0、Git 和 tar。两版 Codex CLI 分别为 0.154.0 和桌面内置 0.179.0-alpha.5.1。在本目录运行。需要同级 [cursor-plugins](https://github.com/cursor/plugins) 克隆包含锁定的提交。构建直接读取 Git 对象，只有 `--reference` 使用上游工作树中的 `harness/pstack/claude-code`，因此先核对上游提交与生成树。
@@ -51,24 +82,23 @@ git -C ../cursor-plugins rev-parse HEAD
 node ../cursor-plugins/scripts/generate-pstack-harness-trees.mjs --check
 node scripts/build.mjs
 node --test tests/*.test.mjs
-node scripts/check.mjs
-node scripts/check.mjs --reference
-node tests/dispatch-probe.mjs
-```
-
-用另一套 CLI 时传入其可执行文件路径。
-
-```bash
-desktop=/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
-node scripts/check.mjs "$desktop"
-node scripts/check.mjs --reference "$desktop"
-node tests/dispatch-probe.mjs "$desktop"
+verify_codex_client() {
+  node scripts/check.mjs "$1" &&
+  node scripts/check.mjs --reference "$1" &&
+  node tests/dispatch-probe.mjs "$1" || return 1
+  for probe in tests/1[1-9]-*-probe.mjs tests/rules-probe.mjs; do
+    node "$probe" "$1" || return 1
+  done
+}
+verify_codex_client codex
+# 仅在安装了对应桌面版本时运行下一行
+verify_codex_client /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
 ```
 
 ## 结果怎么看
 
 - [包完整性](tests/package.test.mjs) 验证来源、许可、打包文件及相对路径，去除适配指引和 setup 的说明性改动后逐文件核对上游 Git 对象。[安装测试](tests/install-agents.test.mjs) 覆盖重复运行、补装、冲突、用户配置目录和符号链接。
-- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 显式选择长 Skill，再用独立只读会话验证 `poteto-mode`、`codex.md`、`investigation.md`、`why`、`unslop` 这条路径。每次工具回传都与安装缓存和生成包逐字节核对。
+- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 显式选择长 Skill，再用独立只读会话验证 `poteto-mode`、`codex.md`、`investigation.md`、`why`、`unslop` 这条路径。较长说明按完整行分段读取，合并回传后与安装缓存和生成包逐字节核对。
 - [派发探针](tests/dispatch-probe.mjs) 在临时环境启用 `multi_agent_v2`，使用两个受信任的 Git 项目，只有一个运行安装器。每版 CLI 测 2 个角色 × 2 种安装状态 × 2 种历史策略。核对真实子线程、`agent_role`、开发者指令、任务简报、随机标记、工作目录和父任务收到的结果。
 - 同一探针还会在任务运行中把读取范围从两个文件缩小到一个，核对实际命令和返回的随机值。后续任务默认在独立新线程接收交接材料。另设对照，确认消息会在已完成的线程排队，`followup_task` 可以唤醒它。这个对照只验证工具能力。
 - 后台运行测试要求子线程先读完 `worker.md`，主线程随后读完自己的随机值，子线程才能继续读另一个文件并回报。主线程再读源文件复核。一组等报告，另一组继续执行普通命令并故意让子线程报错。日志显示实际是否调用了 `wait_agent`，以及复核接受或拒绝了哪份报告。
@@ -87,6 +117,6 @@ node tests/dispatch-probe.mjs "$desktop"
 
 升级客户端或上游后重跑，特别留意 `poteto-mode` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 
-## 下一项
+## 验证范围
 
-第三阶段已覆盖 05–10。按迁移计划，第四阶段先做 16 用户交互，检查有、无提问工具时如何保留待决问题和用户选择。11–15 放在第五阶段处理。
+上述回环实验可核对 CLI 发出的请求、读写权限和工具消息。它们不验证线上模型权限、计费或模型自主选择工具的质量。只读测试针对临时项目中的文件写入，不覆盖外部服务。跨厂商评审、远程执行、云端 Agent、自动化、PR 操作和历史读取尚未接入。

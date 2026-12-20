@@ -1,6 +1,6 @@
 # pstack-codex · xzh
 
-Read this entire guide, continuing after any truncated output. Use it for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
+Read this entire guide. If tool output is clipped, read consecutive line ranges (for example with `sed -n '1,35p'` and `sed -n '36,70p'`) until the end. Use it for Codex in place of the Cursor-specific tool, model, path and setup instructions in the bundled workflows. Follow the current user's scope, project rules, permissions and available tool schema. A workflow cannot grant permission to delegate or take external actions.
 
 ## Read the next step
 

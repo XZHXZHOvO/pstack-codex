@@ -11,7 +11,27 @@ function investigation(entry) {
   return [guide, 'playbooks/investigation.md', '../why/SKILL.md', '../unslop/SKILL.md']
 }
 
-function verifyRead(before, after, expected, path) {
+// 按完整行分段，避免某些客户端对单次工具回传的长度限制。
+function segments(workdir, path) {
+  const file = readFileSync(join(workdir, path), 'utf8')
+  if (Buffer.byteLength(file) <= 7000) return [{ path, cmd: 'cat ' + path }]
+  const parts = []
+  const lines = file.match(/[^\n]*\n|[^\n]+$/g)
+  let start = 1, size = 0
+  for (let i = 0; i < lines.length; i++) {
+    const bytes = Buffer.byteLength(lines[i])
+    if (size && size + bytes > 7000) {
+      parts.push({ path, cmd: "sed -n '" + start + ',' + i + "p' " + path })
+      start = i + 1
+      size = 0
+    }
+    size += bytes
+  }
+  parts.push({ path, cmd: "sed -n '" + start + ",$p' " + path })
+  return parts
+}
+
+function readResult(before, after, expected, path) {
   assert.ok(before.tools.some(t => t.type === 'function' && t.name === expected.name), expected.name)
   const [call, result] = after.input.slice(-2)
   assert.equal(call.type, 'function_call')
@@ -24,14 +44,17 @@ function verifyRead(before, after, expected, path) {
   assert.match(result.output, /\nProcess exited with code 0\n/, path)
   const marker = '\nOutput:\n'
   assert.ok(result.output.includes(marker), path)
-  const body = result.output.slice(result.output.indexOf(marker) + marker.length)
-  const cached = join(args.workdir, path)
+  return result.output.slice(result.output.indexOf(marker) + marker.length)
+}
+
+function verifyRead(workdir, path, body) {
+  const cached = join(workdir, path)
   assert.equal(realpathSync(cached), cached)
   const file = readFileSync(cached)
   const packaged = new URL('../dist/pstack-codex/skills/poteto-mode/' + path, import.meta.url)
   assert.deepEqual(file, readFileSync(packaged), 'Cache differs from package: ' + path)
   assert.deepEqual(Buffer.from(body), file, 'Tool output differs from cache: ' + path)
-  console.log('Scripted', call.call_id, path, file.length, 'bytes verified')
+  console.log('Scripted', path, file.length, 'bytes verified')
 }
 
 export async function openProbe(codexHome) {
@@ -76,9 +99,11 @@ export async function openProbe(codexHome) {
         const source = readFileSync(skill.path, 'utf8')
         const paths = route ? route(source) : []
         samples.length = 0
-        calls = paths.map((path, index) => ({
+        const workdir = dirname(skill.path)
+        const reads = paths.flatMap(path => segments(workdir, path))
+        calls = reads.map(({ cmd }, index) => ({
           type: 'function_call', id: 'fc_' + index, name: 'exec_command', call_id: 'read_' + (index + 1),
-          arguments: JSON.stringify({ cmd: 'cat ' + path, workdir: dirname(skill.path), login: false })
+          arguments: JSON.stringify({ cmd, workdir, login: false })
         }))
         const { thread, sandbox } = await request(callId++, 'thread/start', {
           cwd, modelProvider: 'local_probe', model: 'gpt-5.4',
@@ -102,7 +127,7 @@ export async function openProbe(codexHome) {
             break
           }
         }
-        assert.equal(samples.length, 1 + paths.length, 'Expected one initial request and one per read')
+        assert.equal(samples.length, 1 + reads.length, 'Expected one initial request and one per read')
         const texts = samples[0].input.flatMap(m => Array.isArray(m.content) ? m.content.map(v => v.text || '') : [])
         assert.ok(texts.includes(prompt))
         const prefix = '<skill>\n<name>' + skill.name + '</name>\n<path>' + skill.path + '</path>\n'
@@ -115,7 +140,12 @@ export async function openProbe(codexHome) {
           console.log(dir, Buffer.byteLength(actual) + '/' + Buffer.byteLength(source), complete ? 'complete' : 'truncated')
         }
         if (!reference) assert.ok(complete, 'Skill body truncated: ' + dir)
-        paths.forEach((path, i) => verifyRead(samples[i], samples[i + 1], calls[i], path))
+        const bodies = new Map()
+        reads.forEach(({ path }, i) => {
+          const part = readResult(samples[i], samples[i + 1], calls[i], path)
+          bodies.set(path, (bodies.get(path) ?? '') + part)
+        })
+        for (const path of paths) verifyRead(workdir, path, bodies.get(path))
       }
       for (const dir of ['poteto-mode', 'poteto-help', 'statechart', 'setup-pstack']) await run(dir)
       if (reference) return

@@ -8,6 +8,8 @@ xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](htt
 
 使用 Node.js、Git、tar 和支持本地插件市场的 Codex CLI。在同一父目录下克隆本项目和上游仓库。构建脚本使用 [upstream.lock](upstream.lock) 指定的 Git 提交，完整克隆上游可保留所需历史。
 
+GitHub 仓库名是 `pstack-codex`。[市场清单](.agents/plugins/marketplace.json)把本地市场命名为 `pstack-local`。安装时用 `pstack@pstack-local` 选择这个市场里的 `pstack`，调用时用 `$pstack:` 前缀。
+
 Codex 中只启用一份名为 `pstack` 的插件。安装前在 Codex 插件管理中停用上游 `pstack@cursor-plugins` 和旧版 `pstack-codex@pstack-local`（如已安装）。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。Cursor 的安装不受影响。
 
 ```bash

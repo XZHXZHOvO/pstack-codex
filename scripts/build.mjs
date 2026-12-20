@@ -17,11 +17,16 @@ if (!/^[a-f0-9]{40}$/.test(lock.commit)) throw Error('Invalid upstream commit')
 const tree = lock.commit + ':pstack'
 const source = JSON.parse(git('show', tree + '/plugin.json'))
 if (source.name !== name || source.version !== lock.version) throw Error('Upstream version mismatch')
+const homepage = 'https://github.com/XZHXZHOvO/pstack-codex'
+const description = 'Pstack for Codex, maintained by xzh. Based on pstack by ' + source.author.name + '.'
 const manifest = {
   name, version: source.version,
-  interface: { displayName: 'Pstack' },
-  description: 'Pstack by ' + source.author.name + ', adapted for Codex by xzh.',
-  author: { name: 'xzh' }, license: source.license, homepage: 'https://github.com/XZHXZHOvO/pstack-codex',
+  interface: {
+    displayName: 'Pstack', developerName: 'xzh', websiteUrl: homepage,
+    shortDescription: 'Plan, delegate and verify coding tasks in Codex.',
+    longDescription: description
+  },
+  description, author: { name: 'xzh' }, license: source.license, homepage,
   skills: './skills/'
 }
 

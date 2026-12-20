@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { enterConfig, installLocal, readLocal } from './project-files.mjs'
+import { enterConfig, installLocal, readLocal, updateLocal } from './project-files.mjs'
 
 const file = 'pstack.json'
 const roles = ['implementation', 'review', 'worker']
+const defaults = { model: 'gpt-6.3-astra', reasoning_effort: 'xhigh' }
 const fields = ['model', 'reasoning_effort', 'service_tier']
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._:+/-]{0,127}$/
 
@@ -28,17 +30,43 @@ function parse(text, source) {
   return value
 }
 
-function run(flag, project, ...extra) {
-  if (flag !== '--project' || !project || (extra.length && (extra.length !== 2 || extra[0] !== '--init'))) {
-    throw Error('Usage: node scripts/project-preferences.mjs --project <absolute-project-directory> [--init <json>]')
+function merge(current, patch) {
+  const next = structuredClone(current)
+  for (const [key, values] of Object.entries(patch.roles)) {
+    next.roles[key] = { ...current.roles[key], ...values }
   }
-  const desired = extra.length ? parse(extra[1], '--init') : undefined
-  const bytes = enterConfig(project, { create: !!desired }) && readLocal(file)
-  const current = bytes ? parse(bytes, resolve(file)) : undefined
-  if (!desired) console.log(JSON.stringify(current ?? { version: 1, roles: {} }))
-  else if (!current) installLocal(file, JSON.stringify(desired, null, 2) + '\n')
-  else if (isDeepStrictEqual(current, desired)) console.log('Unchanged', resolve(file))
-  else throw Error('Conflict: refusing to overwrite ' + resolve(file))
+  return next
+}
+
+function run(flag, project, mode, ...args) {
+  const write = mode === '--apply' || mode === '--restore'
+  const valid = mode === undefined || (mode === '--plan' && args.length <= 1) ||
+    (mode === '--init' && args.length === 1) || (write && args.length === 2 &&
+      (/^[a-f0-9]{64}$/.test(args[0]) || (mode === '--apply' && args[0] === 'missing')))
+  if (flag !== '--project' || !project || !valid) {
+    throw Error('Usage: node scripts/project-preferences.mjs --project <absolute-project-directory> ' +
+      '[--plan [<patch>] | --apply <revision> <patch> | --restore <revision> <json> | --init <json>]')
+  }
+  const input = args.length ? parse(args.at(-1), mode) : { version: 1, roles: {} }
+  const create = mode === '--init' || (mode === '--apply' && args[0] === 'missing')
+  const bytes = enterConfig(project, { create }) && readLocal(file)
+  const current = bytes ? parse(bytes, resolve(file)) : { version: 1, roles: {} }
+  if (!mode) return console.log(JSON.stringify(current))
+
+  const revision = bytes ? createHash('sha256').update(bytes).digest('hex') : 'missing'
+  if (write && args[0] !== revision) throw Error('Conflict: preferences changed. Run --plan again.')
+  const next = mode === '--init' || mode === '--restore' ? input : merge(current, input)
+  if (mode === '--plan') {
+    const effective = Object.fromEntries(roles.map(key => [key, { ...defaults, ...next.roles[key] }]))
+    return console.log(JSON.stringify({ revision, roles: effective }))
+  }
+
+  const content = JSON.stringify(next, null, 2) + '\n'
+  if (!bytes) return installLocal(file, content)
+  if (isDeepStrictEqual(current, next)) return console.log('Unchanged', resolve(file))
+  if (mode === '--init') throw Error('Conflict: refusing to overwrite ' + resolve(file))
+  updateLocal(file, bytes, content)
+  console.log('Previous', JSON.stringify(current))
 }
 
 try {

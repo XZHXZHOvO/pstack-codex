@@ -61,6 +61,7 @@ test('60 个 Skill 与固定提交同名，去掉适配提示和 setup 描述后
       if (skill === 'setup-pstack') {
         assert.match(notes[0], /only the setup-pstack section/)
         assert.match(body, /^description: Initialize pstack roles/m)
+        assert.match(body, /^description: .*guide changes to project models and reasoning effort/m)
         assert.match(body, /# Setup pstack\n\n````text\n[\s\S]+\n````\n$/)
         body = body.replace('\n\n````text', '').replace(/````\n$/, '')
         const original = git('show', prefix + '/' + path).toString()
@@ -85,6 +86,12 @@ test('单一映射、两份角色和项目安装脚本随包分发', () => {
   const parts = join(src, 'parts')
   const base = readFileSync(join(src, 'codex.md'), 'utf8').trim()
   assert.ok(guide.includes(base), 'Missing base guide')
+  const wizard = guide.split('## setup-pstack\n')[1].split('\n## ')[0]
+  assert.ok(wizard.indexOf('--plan') >= 0 && wizard.indexOf('--plan') < wizard.indexOf('install-agents.mjs'))
+  assert.match(wizard, /User questions.*#user-questions/)
+  assert.match(wizard, /cancellation or unanswered question writes nothing/)
+  assert.match(guide, /--apply "<revision>"/)
+  assert.match(guide, /--restore "<new-sha256>"/)
   for (const file of existsSync(parts) ? readdirSync(parts).filter(f => f.endsWith('.md')) : []) {
     const body = readFileSync(join(parts, file), 'utf8').trim()
     assert.equal(guide.split(body).length, 2, file)

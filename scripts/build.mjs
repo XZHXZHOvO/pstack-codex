@@ -32,7 +32,7 @@ function adaptSkill(path, name) {
   const link = '[Codex guide](../../docs/harness/codex.md)'
   let note = 'In Codex, read the ' + link + ' once before following this workflow. It overrides Cursor-specific instructions.'
   if (name === 'setup-pstack') {
-    text = text.replace(/^description: .+$/m, 'description: Initialize pstack roles in the current Codex project. Use for setup-pstack.')
+    text = text.replace(/^description: .+$/m, 'description: Initialize pstack roles or guide changes to project models and reasoning effort. Use for setup-pstack, lowering effort, or changing review and worker preferences.')
     note = 'In Codex, execute only the setup-pstack section of the ' + link + ' and stop. The Cursor steps below are reference material only.'
     text = text.replace(/^# .+$/m, title => title + '\n\n````text') + '````\n'
   }

@@ -90,12 +90,65 @@ test('语义相同的偏好不改写，冲突和无效配置保留原文件', t 
   }
 })
 
+const full = { model: 'gpt-6.3-astra', reasoning_effort: 'xhigh' }
+const lowerReview = JSON.stringify({ version: 1, roles: {
+  review: { model: 'gpt-6.1-sol', reasoning_effort: 'high' }
+} })
+
+test('首次引导可预览、改选和取消，未保存时三类都用 Astra xhigh', t => {
+  const { project, config, read } = fixture(t)
+  const plan = (...args) => JSON.parse(ok(read(project, '--plan', ...args)))
+  const initial = { revision: 'missing', roles: { implementation: full, review: full, worker: full } }
+  assert.deepEqual(plan(), initial)
+  const preview = plan(lowerReview)
+  assert.deepEqual(preview.roles, { ...initial.roles, review: JSON.parse(lowerReview).roles.review })
+  assert.deepEqual(plan(), initial)
+  assert.equal(existsSync(config), false)
+  ok(read(project, '--apply', 'missing', lowerReview))
+  assert.deepEqual(plan().roles, preview.roles)
+  assert.deepEqual(JSON.parse(ok(read())), JSON.parse(lowerReview))
+  fails(read(project, '--apply', 'missing', input), /conflict/i)
+})
+
+test('再次引导只改选中字段，避免覆盖并发修改，可还原原配置', t => {
+  const { project, config, file, read, init } = fixture(t)
+  const plan = () => JSON.parse(ok(read(project, '--plan')))
+  ok(init())
+  const before = plan()
+  assert.deepEqual(before.roles.review, full)
+  assert.deepEqual(before.roles.worker, { ...full, model: 'test.1' })
+  const patch = JSON.stringify({ version: 1, roles: { implementation: { reasoning_effort: 'medium' } } })
+  const out = ok(read(project, '--apply', before.revision, patch))
+  const after = plan()
+  assert.deepEqual(after.roles, { ...before.roles,
+    implementation: { ...prefs.roles.implementation, reasoning_effort: 'medium' } })
+  assert.match(out, /Updated .*sha256=/)
+  assert.ok(out.includes(after.revision))
+  const previous = out.match(/^Previous (.+)$/m)[1]
+  assert.deepEqual(JSON.parse(previous), prefs)
+  assert.match(ok(read(project, '--apply', after.revision, patch)), /Unchanged/)
+  fails(read(project, '--apply', before.revision, lowerReview), /conflict/i)
+  fails(read(project, '--restore', before.revision, previous), /conflict/i)
+  assert.deepEqual(plan(), after)
+  ok(read(project, '--restore', after.revision, previous))
+  assert.deepEqual(plan(), before)
+  assert.deepEqual(readdirSync(config), ['pstack.json'])
+  writeFileSync(file, 'broken')
+  fails(read(project, '--plan'), /invalid/i)
+  fails(read(project, '--apply', before.revision, patch), /invalid/i)
+  assert.equal(readFileSync(file, 'utf8'), 'broken')
+})
+
 test('只接受显式的版本、已知角色和字段，格式错误不创建配置目录', t => {
   const { project, config, run, read, init } = fixture(t)
   fails(run('project-preferences.mjs'), /usage/i)
   for (const args of [['--init'], ['--force', input], ['--init', input, '--force']]) {
     fails(read(project, ...args), /usage/i)
   }
+  fails(read(project, '--restore', 'missing', input), /usage/i)
+  fails(read(project, '--apply', 'bad-revision', input), /usage/i)
+  fails(read(project, '--apply', 'missing', '{}'), /invalid/i)
+  fails(read(project, '--apply', '0'.repeat(64), input), /conflict/i)
   for (const invalid of ['', '{', 'null', '[]', '{}', '{"version":1,"roles":{"__proto__":{}}}',
     ...[{ ...prefs, version: 2 }, { ...prefs, allow: true }, { version: 1 }, { ...prefs, roles: [] },
       { ...prefs, roles: { other: {} } }, ...[null, [], { effort: 'low' }, { model: 1 },
@@ -104,6 +157,18 @@ test('只接受显式的版本、已知角色和字段，格式错误不创建�
     ].map(value => JSON.stringify(value))
   ]) fails(init(project, invalid), /invalid/i)
   assert.equal(existsSync(config), false)
+})
+
+test('更新遇到已有的临时文件时保留两份原件', t => {
+  const { project, config, file, init, read } = fixture(t)
+  ok(init())
+  const { revision } = JSON.parse(ok(read(project, '--plan')))
+  const busy = join(config, '.pstack.json.tmp')
+  writeFileSync(busy, 'in progress')
+  const original = readFileSync(file)
+  fails(read(project, '--apply', revision, lowerReview), /EEXIST/)
+  assert.deepEqual(readFileSync(file), original)
+  assert.equal(readFileSync(busy, 'utf8'), 'in progress')
 })
 
 test('角色和偏好均拒绝不安全路径、HOME 和 CODEX_HOME', t => {
@@ -138,7 +203,8 @@ for (const kind of ['project', 'config', 'symlink', 'hardlink', 'directory']) {
       if (kind === 'hardlink') linkSync(target, file)
       if (kind === 'directory') mkdirSync(file)
     }
-    for (const cmd of [read, init]) fails(cmd(path), /link|conflict/i)
+    for (const cmd of [read, init, p => read(p, '--plan'),
+      p => read(p, '--apply', 'missing', lowerReview)]) fails(cmd(path), /link|conflict/i)
     assert.equal(readFileSync(target, 'utf8'), input)
     assert.deepEqual(readdirSync(home), ['pstack.json'])
   })

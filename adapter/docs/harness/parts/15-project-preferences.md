@@ -1,15 +1,19 @@
-## Optional project preferences
+## Project preferences
 
-During setup, skip this step unless the user explicitly supplies choices to save. Use the same project root as the role installer. Pass the requested version 1 JSON as one safely quoted argument. This example saves only a review effort of `high`.
+Before dispatch and during setup, use the active package and the target project root. Read the plan without writing.
 
 ```sh
-node "<package>/scripts/project-preferences.mjs" --project "<absolute-project-root>" --init '{"version":1,"roles":{"review":{"reasoning_effort":"high"}}}'
+node "<package>/scripts/project-preferences.mjs" --project "<absolute-project-root>" --plan
 ```
 
-The helper creates `.codex/pstack.json` once. Report installed, unchanged and conflicting files separately. Preserve existing files on errors.
+The plan includes a file `revision` and three effective `roles`. Each missing model or effort defaults independently to `gpt-6.3-astra` or `xhigh`. No service tier is added. Read only the matching assignment. Explicit task instructions override project settings. Apply supported, authorized values as separate `spawn_agent` fields with `fork_turns: "none"` where supported. Respect the host's delegation, history, model, effort and tier restrictions. Report blocked fields. If the plan cannot be read, report it and avoid assuming the user's choices.
 
-## Read project preferences before dispatch
+**Setup only.** Add a version 1 JSON patch as one safely quoted argument to preview changes. Include only selected fields. Here the user wants to lower review effort without changing any models.
 
-Where permitted, run `node "<package>/scripts/project-preferences.mjs" --project "<absolute-project-root>"` without `--init` for the target project. It validates the file and prints JSON without writing. A missing file yields empty roles. On errors, report the issue and ignore the file.
+```sh
+node "<package>/scripts/project-preferences.mjs" --project "<absolute-project-root>" --plan '{"version":1,"roles":{"review":{"reasoning_effort":"high"}}}'
+```
 
-Use only the matching role (`implementation`, `review` or `worker`). Each may specify `model`, `reasoning_effort` and `service_tier` as identifiers (1–128 ASCII letters, digits or `._:+/-`, starting with a letter or digit). Omit absent fields for host defaults or inheritance. Preferences grant no authority to delegate or override settings. Respect the current request and applicable rules first. Check each override against actual host permissions, schema and availability. Omit unsupported or unverified overrides and report the limitation.
+Compare the revision with the original preview. If it changed, refresh the table before proceeding. Validate choices against available models and their effort levels. For a confirmed edit, replace `--plan` with `--apply "<revision>"` using the same patch. Use the exact preview revision, including `missing` for first creation. This updates only selected fields in `.codex/pstack.json`. Stop on conflicts. Never retry with a new revision without checking for other edits.
+
+For updates retain the `Previous` JSON and the new SHA-256 in the setup receipt. On requested rollback use `--restore "<new-sha256>" '<previous-json>'` in place of the apply arguments. This restores prior values only while the updated file still matches. For new files use the setup instructions for undo.

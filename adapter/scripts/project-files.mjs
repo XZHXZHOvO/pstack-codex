@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync,
-  readFileSync, realpathSync, statSync, writeFileSync
+  readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -83,4 +83,21 @@ export function readLocal(name) {
 export function installLocal(name, bytes) {
   writeFileSync(name, bytes, { flag: 'wx', mode: 0o600 })
   console.log('Installed', resolve(name), 'sha256=' + createHash('sha256').update(bytes).digest('hex'))
+}
+
+// 独占同目录的临时文件，让两个 setup 进程不能同时替换同一份偏好。
+export function updateLocal(name, original, bytes) {
+  const temp = '.' + name + '.tmp'
+  const fd = openSync(temp, 'wx', 0o600)
+  let renamed = false
+  try {
+    writeFileSync(fd, bytes)
+    if (!readLocal(name)?.equals(original)) throw Error('Conflict: changed ' + resolve(name))
+    renameSync(temp, name)
+    renamed = true
+  } finally {
+    closeSync(fd)
+    if (!renamed) unlinkSync(temp)
+  }
+  console.log('Updated', resolve(name), 'sha256=' + createHash('sha256').update(bytes).digest('hex'))
 }

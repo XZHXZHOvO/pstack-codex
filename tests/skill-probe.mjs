@@ -5,10 +5,14 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { dirname, join } from 'node:path'
 
-function investigation(entry) {
+function guidePath(entry) {
   const guide = entry.match(/\[[^\]\n]*\]\(([^()\n]*codex\.md)\)/)?.[1]
   assert.equal(guide, '../../docs/harness/codex.md', 'Missing or incorrect Codex guide link')
-  return [guide, 'playbooks/investigation.md', '../why/SKILL.md', '../unslop/SKILL.md']
+  return guide
+}
+
+function investigation(entry) {
+  return [guidePath(entry), 'playbooks/investigation.md', '../why/SKILL.md', '../unslop/SKILL.md']
 }
 
 // 按完整行分段，避免某些客户端对单次工具回传的长度限制。
@@ -113,7 +117,8 @@ export async function openProbe(codexHome) {
         assert.equal(thread.ephemeral, true)
         assert.equal(sandbox.type, 'readOnly')
         assert.equal(sandbox.networkAccess, false)
-        const prompt = '$' + skill.name + (paths.length
+        const prompt = '$' + skill.name + (dir === 'setup-pstack'
+          ? ' 先介绍三类任务的默认配置和降档选项，暂不写文件。' : paths.length
           ? ' 只调查为什么当初选择重复发送通知，解释设计动机，不改文件。'
           : ' 只调查重复通知的原因，不改文件。')
         await request(callId++, 'turn/start', { threadId: thread.id, input: [
@@ -136,7 +141,7 @@ export async function openProbe(codexHome) {
         const actual = body.slice(prefix.length, -'\n</skill>'.length)
         assert.ok(source.startsWith(actual) && actual.length, 'Injected text does not match ' + dir)
         const complete = actual === source
-        if (!route) {
+        if (!route || dir === 'setup-pstack') {
           console.log(dir, Buffer.byteLength(actual) + '/' + Buffer.byteLength(source), complete ? 'complete' : 'truncated')
         }
         if (!reference) assert.ok(complete, 'Skill body truncated: ' + dir)
@@ -147,7 +152,11 @@ export async function openProbe(codexHome) {
         })
         for (const path of paths) verifyRead(workdir, path, bodies.get(path))
       }
-      for (const dir of ['poteto-mode', 'poteto-help', 'statechart', 'setup-pstack']) await run(dir)
+      for (const dir of ['poteto-mode', 'poteto-help', 'statechart']) await run(dir)
+      await run('setup-pstack', reference ? undefined : source => {
+        assert.match(source, /only the setup-pstack section/)
+        return [guidePath(source)]
+      })
       if (reference) return
       await run('poteto-mode', investigation)
       // 用同一个隔离的 App Server 验证各工作流，各场景自行开启新线程。

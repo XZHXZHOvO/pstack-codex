@@ -17,13 +17,27 @@ codex plugin marketplace add "$PWD"
 codex plugin add pstack-codex@pstack-local
 ```
 
-在新的 Codex 会话中用 `$pstack-codex:poteto-mode` 开始任务。需要项目级角色时，在目标项目运行 `$pstack-codex:setup-pstack`。上游许可证见 [LICENSE](LICENSE)。
+在新的 Codex 会话中用 `$pstack-codex:poteto-mode` 开始任务。需要安装项目角色或调整子任务配置时，在目标项目运行 `$pstack-codex:setup-pstack`。上游许可证见 [LICENSE](LICENSE)。
+
+## 第一次设置
+
+直接输入 `$pstack-codex:setup-pstack`。主 Agent 会先展示当前项目、三类子任务和可用选项。你可以接受默认值，也可以用自然语言改一项。无需手写配置文件。
+
+| 子任务 | 常见用途 | 默认模型 | 默认推理强度 |
+| --- | --- | --- | --- |
+| 实现 | 写功能、修 Bug | GPT-6.3 Astra | xhigh |
+| 评审 | 独立检查改动 | GPT-6.3 Astra | xhigh |
+| 杂任务 | 整理样本、收集信息 | GPT-6.3 Astra | xhigh |
+
+想调整时再次运行同一个 Skill。例如“只把评审的推理强度降到 high，模型不变”或“杂任务改用可用的轻量模型，先让我看看选项”。它会先展示变更。确认前不写文件。保留默认值无需创建偏好文件，已有设置按字段覆盖默认值。
+
+这些默认值用于 pstack-codex 派发的子任务。主会话和全局设置不变。宿主仍可能要求用户明确指定模型，或限制可用模型和档位。遇到限制会说明原因。在干净环境里测试的 CLI 0.154.0 无法派发 GPT-6.3 Astra。
 
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack-codex@pstack-local` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
 2. 显式入口为 `$pstack-codex:poteto-mode`。构建时把[通用说明](adapter/docs/harness/codex.md)和[各项规则](adapter/docs/harness/parts)合并为 `docs/harness/codex.md`。18 个入口共用这份说明。Agent 读取说明，按照当前工具支持的参数派发子任务。没有后台程序拦截 `Task`。
-3. 项目需要原生角色时，在目标仓库调用 `$pstack-codex:setup-pstack`。该入口指向[安装脚本](adapter/scripts/install-agents.mjs)，只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。用户明确要求保存偏好时，才另外初始化项目内的 `.codex/pstack.json`。
+3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
 4. 角色缺失或 `spawn_agent` 没有 `agent_type` 时，主 Agent 直接用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
 
 默认显式传 `fork_turns: "none"`。只有任务依赖大量难以准确转述的历史决定时才用 `"all"`。这两个选项控制对话历史。分配并行写入范围时应单独核对工作目录。
@@ -44,18 +58,19 @@ codex plugin add pstack-codex@pstack-local
 
 ## 项目偏好与撤销
 
-`setup-pstack` 保留已有配置和用户级规则。以下示例需要先构建插件，并把 `project` 换成指定项目的绝对路径。只读检查省略 `--init`。目标文件不存在时，读取返回空偏好。
+以下命令供检查引导过程时使用。先构建插件，再把 `project` 换成目标项目的绝对路径。第一条读取已保存的偏好，缺少文件时返回空偏好。第二条查看合并默认值后的方案。第三条预览单项修改。三条都不写入文件。
 
 ```bash
 project=/absolute/path/to/project
 prefs=dist/pstack-codex/scripts/project-preferences.mjs
-node "$prefs" --project "$project" --init '{"version":1,"roles":{"review":{"reasoning_effort":"high"}}}'
 node "$prefs" --project "$project"
+node "$prefs" --project "$project" --plan
+node "$prefs" --project "$project" --plan '{"version":1,"roles":{"review":{"reasoning_effort":"high"}}}'
 ```
 
 `implementation`、`review` 和 `worker` 分别用于实现、评审和其他委派。主 Agent 读取偏好并按当前权限和工具参数决策。文件只保存建议，不能授权换模型、购买服务或绕过限制。模型选择与项目角色注册相互独立。
 
-保留每次安装输出的路径和 SHA-256。要撤销某次安装，先检查该次标记为 `Installed` 的文件，确认路径无链接、内容哈希仍匹配后再移除。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
+确认后，主 Agent 用 `--apply <revision> <patch>` 按预览版本合并改动。版本不符时停止。原有的 `--init` 仍只负责首次创建。保留每次输出的路径和 SHA-256。撤销一次更新时，用 `--restore <更新后的SHA-256> <Previous中的JSON>` 恢复先前的配置值。撤销首次安装时，只移除本次标记为 `Installed` 且确认路径无链接、内容哈希仍匹配的文件。保留已有、后来修改或来源不明的文件。撤回源代码与清理已安装的项目配置是两件事。
 
 ## P1 复核顺序
 
@@ -93,6 +108,8 @@ verify_codex_client() {
 verify_codex_client codex
 # 仅在安装了对应桌面版本时运行下一行
 verify_codex_client /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+# 对支持 GPT-6.3 Astra 和 GPT-6.1 Sol 的客户端，另测三类默认派发、单独降低评审和恢复
+node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
 ```
 
 ## 结果怎么看
@@ -112,7 +129,7 @@ verify_codex_client /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/c
 | --- | --- | --- |
 | poteto-mode | 8000 / 11426 | 11381 / 11381 |
 | poteto-help | 8000 / 16148 | 16103 / 16103 |
-| setup-pstack | 8000 / 8939 | 8727 / 8727 |
+| setup-pstack | 8000 / 8939 | 8814 / 8814 |
 | statechart | 8000 / 13297 | 13297 / 13297 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。

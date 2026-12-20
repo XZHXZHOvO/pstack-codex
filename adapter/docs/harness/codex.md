@@ -12,12 +12,15 @@ Resolve the package root from this file (`../../`) or the active `skills/<name>/
 
 ## setup-pstack
 
-When the user invokes `$pstack-codex:setup-pstack` to initialize a project, use this procedure only. The Cursor model configuration in the upstream skill is reference material. Do not read or write Cursor rules, change the user's global Codex config, or install roles during ordinary tasks.
+Guide the user in their language when they invoke `$pstack-codex:setup-pstack`. Follow the linked sections below. Leave global settings and Cursor rules alone. During ordinary tasks, skip this wizard.
 
-1. Identify the intended project root from the request and workspace. Use the repository root for the current repository. Resolve any ambiguity about the target before writing.
-2. Run `node "<package>/scripts/install-agents.mjs" --project "<absolute-project-root>"`, substituting both absolute paths. Report created, unchanged and conflicting files. Never replace a conflicting role. Check the role list in a fresh trusted session before claiming registration.
-3. If the user explicitly asks to save choices, use [Optional project preferences](#optional-project-preferences). Avoid partial setup on known conflicts. Report any partial installation.
-4. Return paths and SHA-256 receipts for every newly installed file, including role-only runs. To undo setup on request, remove only files marked Installed by that run. Verify each original path, absence of links and matching hash first. Keep edited, preexisting or unrelated files. Stop after the report. Existing sessions may need the role fallback below.
+1. **Inspect without writing.** Resolve the target repository root. Run the [preferences preview](#project-preferences) with `--plan`. Check `spawn_agent` and `list_agent_models` where available. Stop on invalid files. Treat unavailable or unverified combinations as such. Never silently substitute another model.
+2. **Explain the choice.** Show the project and a small table of current settings. Explain implementation (writing or fixing code), review (independent checks) and worker (other tasks such as collecting examples). Each starts at GPT-6.3 Astra with `xhigh`. A different model changes who does the work. Lowering effort asks the same model to spend less reasoning. Explain that these preferences affect delegated tasks, subject to host permissions. Users never have to supply paths, model IDs or JSON when the project and options are known.
+3. **Ask before writing.** Follow [User questions](#user-questions). Offer to keep the displayed settings, lower review or worker settings, or customize any assignment. A first run can accept all defaults in one reply. On later runs start from saved choices. Offer only supported combinations. For example, suggest keeping implementation unchanged and trying `high` for the selected assignment, or show available lighter models. Ask only for missing decisions. Show the resulting table and intended file changes before applying them. Reuse explicit selections and save requests. A preview, cancellation or unanswered question writes nothing.
+4. **Apply the chosen scope.** For project initialization explain that two project roles will be installed. Run `node "<package>/scripts/install-agents.mjs" --project "<absolute-project-root>"` only for initialization or requested role installation. Skip it for preference edits alone. Never replace a conflicting role. On conflict stop and report partial results. Keep defaults without creating a preferences file. For confirmed changes only, use [project preferences](#project-preferences) with the preview revision. Never reset unrelated settings.
+5. **Verify and finish.** Re-read the plan, compare with the selection and show the resulting table. Report installed, updated, unchanged and conflicting paths, SHA-256 receipts and any rollback data. Confirm role registration only in a fresh trusted session. Explain how to change a single setting later, for example “Run setup-pstack and lower only review to high.” Stop after the report.
+
+For requested undo, use the preference rollback below for updates. Remove only files marked Installed by that run after verifying the original paths, absence of links and matching hashes. Keep edited, preexisting and unrelated files.
 
 ## Delegation
 
@@ -31,7 +34,7 @@ Map Cursor `Task` to the available Codex `spawn_agent` only where delegation is 
 | `readonly` | Use available read-only controls and explicitly limit scope. A brief alone does not enforce a sandbox. |
 | `run_in_background: true` | Use `spawn_agent` without the Cursor flag. Continue independent work. Use `wait_agent` only for a missing result that blocks progress. |
 | `environment`, `cloud_base_branch` | Omit unsupported fields. Check the actual workspace and branch. Never assume a separate checkout or a cloud machine. Assign disjoint writes. |
-| Cursor model slugs, `pstack-models.mdc` | Do not import Cursor settings or pass provider-specific defaults. Inherit the session model unless a supported override was requested. Report unavailable model diversity. |
+| Cursor model slugs, `pstack-models.mdc` | Use [project preferences](#project-preferences) for Codex models and effort. Ignore Cursor slugs, budget shifts and per-task effort adjustments. Report unavailable model diversity. |
 
 ### Choose a role
 

@@ -6,15 +6,15 @@
 
 ## 从 GitHub 安装
 
-有 Git 时，在任意目录执行这一行即可，无需下载 ZIP。
+有 Git 时，在任意目录执行这一行，从 [XZH Plugins](https://github.com/XZHXZHOvO/codex-plugins) 安装即可，无需下载 ZIP。已使用 `pstack@pstack-xzh` 的用户可继续使用，旧命令仍有效。请勿同时启用两份 Pstack。
 
 ```bash
-codex plugin marketplace add XZHXZHOvO/pstack-codex@marketplace && codex plugin add pstack@pstack-xzh
+codex plugin marketplace add XZHXZHOvO/codex-plugins && codex plugin add pstack@xzh-plugins
 ```
 
 ## 已下载 ZIP 时
 
-也可以直接使用解压后的本地市场。保留整个解压目录，包括隐藏文件，在包含 `INSTALL.md` 和 `dist` 的目录打开终端。macOS 或 Linux 执行以下命令。
+若选择 ZIP 安装，直接使用解压后的本地市场 `pstack-xzh`，跳过上方 GitHub 安装命令。保留整个解压目录，包括隐藏文件，在包含 `INSTALL.md` 和 `dist` 的目录打开终端。macOS 或 Linux 执行以下命令。
 
 ```bash
 codex plugin marketplace add "$PWD"

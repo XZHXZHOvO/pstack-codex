@@ -6,26 +6,32 @@ xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](htt
 
 ## 快速开始
 
-在装有 Git、Node.js 和支持插件的 Codex CLI 的机器上，打开任意目录，执行一行命令。
+首次安装需要 Git、Node.js 和支持插件的 Codex CLI。在任意目录执行这一行，从 [XZH Plugins](https://github.com/XZHXZHOvO/codex-plugins) 安装 Pstack。已有 `pstack@pstack-xzh` 的用户可继续用原安装，无需重装。
+
+```bash
+codex plugin marketplace add XZHXZHOvO/codex-plugins && codex plugin add pstack@xzh-plugins
+```
+
+**每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+
+### 旧安装方式仍然可用
+
+[独立市场](https://github.com/XZHXZHOvO/codex-plugins/blob/main/.agents/plugins/marketplace.json)和本仓库的[兼容市场](.agents/plugins/marketplace.json)都使用 [marketplace 分支](https://github.com/XZHXZHOvO/pstack-codex/tree/marketplace)中的同一份插件。选一种安装即可。
+
+| 安装来源 | Codex 插件标识 |
+| --- | --- |
+| XZH Plugins（推荐） | `pstack@xzh-plugins` |
+| Pstack XZH（原命令、ZIP 和源码构建） | `pstack@pstack-xzh` |
+
+原命令仍然有效，已分享的安装链接无需更换。
 
 ```bash
 codex plugin marketplace add XZHXZHOvO/pstack-codex@marketplace && codex plugin add pstack@pstack-xzh
 ```
 
-**每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+也可以下载 [Release 的 ZIP](https://github.com/XZHXZHOvO/pstack-codex/releases/latest)，按包内 `INSTALL.md` 安装。切换来源时参见[旧用户说明](https://github.com/XZHXZHOvO/codex-plugins#旧用户说明)。
 
-安装命令直接使用 [marketplace 分支](https://github.com/XZHXZHOvO/pstack-codex/tree/marketplace)的成品，无需克隆源码。也可以下载 [Release 的 ZIP](https://github.com/XZHXZHOvO/pstack-codex/releases/latest)，按包内 `INSTALL.md` 安装。两种方式选一种即可。
-
-Codex 插件页能展示来自多个来源的插件。这个仓库的[市场清单](.agents/plugins/marketplace.json)提供一份名为 **Pstack XZH** 的目录，目前只列了一个插件。
-
-| 用途 | 名称 |
-| --- | --- |
-| 克隆 GitHub 仓库 | `XZHXZHOvO/pstack-codex` |
-| 在 Codex 中选择市场 | Pstack XZH（`pstack-xzh`） |
-| 安装这个市场里的 Pstack | `pstack@pstack-xzh` |
-| 在对话中使用 | `$pstack:poteto-mode` |
-
-Codex 中只启用一份名为 `pstack` 的插件。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。迁移时先停用已安装的上游 `pstack@cursor-plugins` 和旧市场中的 `pstack@pstack-local` 或 `pstack-codex@pstack-local`。Cursor 自己的安装不受影响。
+Codex 中只启用一份名为 `pstack` 的插件，避免 `$pstack:poteto-mode` 无法加载。若使用过上游的 `pstack@cursor-plugins` 或更早的 `pstack@pstack-local`、`pstack-codex@pstack-local`，请先在 Codex 停用对应插件。Cursor 自己的安装不受影响。
 
 ### 从源码构建（开发用）
 

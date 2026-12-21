@@ -1,0 +1,18 @@
+{
+  "name": "pstack",
+  "version": "0.15.51",
+  "interface": {
+    "displayName": "Pstack",
+    "developerName": "xzh",
+    "websiteUrl": "https://github.com/XZHXZHOvO/pstack-codex",
+    "shortDescription": "Plan, delegate and verify coding tasks in Codex.",
+    "longDescription": "Pstack for Codex, maintained by xzh. Based on pstack by Lauren Tan."
+  },
+  "description": "Pstack for Codex, maintained by xzh. Based on pstack by Lauren Tan.",
+  "author": {
+    "name": "xzh"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/XZHXZHOvO/pstack-codex",
+  "skills": "./skills/"
+}

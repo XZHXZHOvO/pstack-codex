@@ -1,0 +1,32 @@
+# Pstack · Codex 安装指南
+
+由 xzh 维护，基于 Lauren Tan（poteto）的 [Pstack](https://github.com/cursor/plugins/tree/main/pstack)，保留 [MIT 许可证](dist/pstack-codex/LICENSE)。
+
+需要 Node.js 和支持插件的 Codex CLI。Codex 中只启用一份同名的 `pstack`，避免命令冲突。Cursor 的安装不受影响。
+
+## 从 GitHub 安装
+
+有 Git 时，在任意目录执行这一行即可，无需下载 ZIP。
+
+```bash
+codex plugin marketplace add XZHXZHOvO/pstack-codex@marketplace && codex plugin add pstack@pstack-xzh
+```
+
+## 已下载 ZIP 时
+
+也可以直接使用解压后的本地市场。保留整个解压目录，包括隐藏文件，在包含 `INSTALL.md` 和 `dist` 的目录打开终端。macOS 或 Linux 执行以下命令。
+
+```bash
+codex plugin marketplace add "$PWD"
+codex plugin add pstack@pstack-xzh
+```
+
+## 在目标项目使用
+
+在 Codex 中打开要工作的项目，输入 `$pstack:setup-pstack`，按引导确认项目配置。每个项目首次使用时运行一次。然后在该项目新建受信任的会话，试试下面的请求。
+
+```text
+$pstack:poteto-mode 请梳理项目的目录结构和测试入口，只读分析，不修改文件。
+```
+
+[完整说明](https://github.com/XZHXZHOvO/pstack-codex#readme) · [反馈问题](https://github.com/XZHXZHOvO/pstack-codex/issues)

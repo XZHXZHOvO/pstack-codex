@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
-const { version, commit } = JSON.parse(readFileSync(join(root, 'upstream.lock')))
+const { commit } = JSON.parse(readFileSync(join(root, 'upstream.lock')))
+const version = readFileSync(join(root, 'adapter/VERSION'), 'utf8').trim()
 const market = JSON.parse(readFileSync(join(root, '.agents/plugins/marketplace.json'))).name
 const exe = process.argv[2]?.includes('/') ? resolve(process.argv[2]) : process.argv[2] || 'codex'
 export const call = (name, args, id = name) => ({

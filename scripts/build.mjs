@@ -1,4 +1,4 @@
-import { buildSkills, readBudget } from './adapt-skills.mjs'
+import { buildSkills, publicSkills, readBudget } from './adapt-skills.mjs'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -17,17 +17,19 @@ if (!/^[a-f0-9]{40}$/.test(lock.commit)) throw Error('Invalid upstream commit')
 const tree = lock.commit + ':pstack'
 const source = JSON.parse(git('show', tree + '/plugin.json'))
 if (source.name !== name || source.version !== lock.version) throw Error('Upstream version mismatch')
+const version = readFileSync(join(root, 'adapter/VERSION'), 'utf8').trim()
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid Codex adapter version')
 const homepage = 'https://github.com/XZHXZHOvO/pstack-codex'
 const description = 'Pstack for Codex, maintained by xzh. Based on pstack by ' + source.author.name + '.'
 const manifest = {
-  name, version: source.version,
+  name, version,
   interface: {
     displayName: 'Pstack', developerName: 'xzh', websiteUrl: homepage,
     shortDescription: 'Plan, delegate and verify coding tasks in Codex.',
     longDescription: description
   },
   description, author: { name: 'xzh' }, license: source.license, homepage,
-  skills: './skills/'
+  skills: publicSkills.map(skill => './skills/' + skill + '/')
 }
 
 // 保留工作流引用的标题锚点，正文只在选中对应步骤时读取。
@@ -61,7 +63,7 @@ try {
     ':(exclude)skills/poteto-mode/scripts/worktree-audit.sh')
   execFileSync('tar', ['-xf', '-', '-C', next], { input: archive })
   const skills = readdirSync(join(next, 'skills')).filter(d => existsSync(join(next,'skills',d,'SKILL.md')))
-  if (skills.length !== lock.skillCount || !skills.includes('poteto-mode')) throw Error('Unexpected skill inventory')
+  if (skills.length !== lock.skillCount || !publicSkills.every(s => skills.includes(s))) throw Error('Unexpected skill inventory')
   buildGuide(next)
   const scripts = readdirSync(join(root, 'adapter/scripts')).filter(file => file.endsWith('.mjs'))
   for (const file of [...scripts.map(file => 'scripts/' + file), 'vendor/smol-toml.cjs',
@@ -82,7 +84,7 @@ try {
     if (existsSync(old)) renameSync(old, target)
     throw error
   }
-  console.log(name, source.version, lock.commit.slice(0, 8), skills.length + ' skills')
+  console.log(name, version, lock.commit.slice(0, 8), publicSkills.length + ' public entries, ' + skills.length + ' skills')
 } finally {
   if (!existsSync(join(stage, 'previous')) || existsSync(target)) rmSync(stage, { recursive: true })
 }

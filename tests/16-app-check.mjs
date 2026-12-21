@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 export async function probeWorkflow({ request, nextMessage, answer, cwd, samples, skills, script, readResult, verifyRead }) {
-  const { name, path } = skills.find(s => s.name.endsWith(':automate-me'))
+  const { name, path } = skills.find(s => s.name.endsWith(':poteto-mode'))
   const workdir = dirname(path)
   const model = 'gpt-5.4'
   const { thread, sandbox } = await request(160, 'thread/start', {
@@ -59,7 +59,7 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
     const command = call('exec_command', { cmd: 'cat ' + file, workdir, login: false }, id)
     function verify() {
       const body = readResult(samples[0], samples[1], command, file)
-      verifyRead(workdir, 'automate-me', file, body)
+      verifyRead(workdir, 'poteto-mode', file, body)
       return body
     }
     return { command, verify }
@@ -67,7 +67,7 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
   const guide = '../../docs/harness/16-questions.md'
   const questionRules = read('questions', guide)
   const pending = 'Which areas should the skill cover? Name as many as you like.'
-  await turn(161, 'default', [text('$' + name + ' Plan my skill.'), { type: 'skill', name, path }], [
+  await turn(161, 'default', [text('$' + name + ' automate-me Plan my skill.'), { type: 'skill', name, path }], [
     questionRules.command,
     { type: 'message', role: 'assistant', id: 'ask', content: [{ type: 'output_text', text: pending }] }
   ])
@@ -79,8 +79,7 @@ export async function probeWorkflow({ request, nextMessage, answer, cwd, samples
   const link = body.match(/\[worker\.md\]\(([^()\n]+)\)/)?.[1]
   assert.equal(link, '../../skills/poteto-mode/worker.md')
   const workerPath = join(dirname(guide), link)
-  const mode = skills.find(s => s.name.endsWith(':poteto-mode'))
-  assert.equal(resolve(workdir, workerPath), join(dirname(mode.path), 'worker.md'))
+  assert.equal(resolve(workdir, workerPath), join(workdir, 'worker.md'))
   const worker = read('worker', workerPath)
   const group = samples[0].tools.find(t => t.name === 'message_user')
   const ask = (group?.tools ?? samples[0].tools).find(t => t.name === 'request_user_input')

@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path'
 
 export async function probeWorkflow({ request, cwd, skills }) {
   const project = join(cwd, 'setup project')
-  const entry = skills.find(s => s.name.endsWith(':automate-me'))
-  const body = readFileSync(join(dirname(entry.path), 'workflow.md'), 'utf8')
+  const entry = skills.find(s => s.name.endsWith(':poteto-mode'))
+  const body = readFileSync(join(dirname(entry.path), '../automate-me/workflow.md'), 'utf8')
   const example = body.match(/```markdown\n(---\nname: jay-mode\n[\s\S]+?\n)```/)[1]
   const folder = join(project, '.agents/skills/jay-mode')
   const path = join(folder, 'SKILL.md')

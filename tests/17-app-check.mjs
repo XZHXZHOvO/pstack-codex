@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 
 export async function probeWorkflow({ request, nextMessage, cwd, samples, skills, script }) {
-  const { name, path } = skills.find(s => s.name.endsWith(':figure-it-out'))
+  const { name, path } = skills.find(s => s.name.endsWith(':poteto-mode'))
   const workdir = resolve(dirname(path), '../..')
   const helper = 'scripts/playbook-steps.mjs'
   const checklist = (...args) => execFileSync(process.execPath, [helper, 'figure-it-out', ...args],
@@ -46,7 +46,7 @@ export async function probeWorkflow({ request, nextMessage, cwd, samples, skills
     await request(id++, 'turn/start', { threadId, collaborationMode: {
       mode, settings: { model, reasoning_effort: null, developer_instructions: null }
     }, input: [
-      { type: 'text', text: '$' + name + ' Start a migration checklist.' }, { type: 'skill', name, path }
+      { type: 'text', text: '$' + name + ' figure-it-out Start a migration checklist.' }, { type: 'skill', name, path }
     ] })
     const updates = []
     let reply

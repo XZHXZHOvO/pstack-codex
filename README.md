@@ -2,7 +2,7 @@
 
 xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8519d086ddfcc39141ee186d63fb30f27e30f4fb/pstack) 基础上增加 Codex 适配。保留上游 MIT 许可证、Skill 和角色名称。
 
-当前实验版已验证 60 个 Skill 的发现、长文本传入、跨文件读取、项目级角色、子任务派发和消息通信。部分上游工作流仍依赖 Cursor 专有工具。
+Pstack 在 Codex 的 `$` 菜单里提供 6 个入口，另有 30 个工作流和 24 条工程原则按需读取。部分上游工作流仍依赖 Cursor 专有工具。
 
 ## 快速开始
 
@@ -13,6 +13,19 @@ codex plugin marketplace add XZHXZHOvO/codex-plugins && codex plugin add pstack@
 ```
 
 **每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+
+### 六个入口
+
+| 你想做什么 | 在 Codex 里输入 |
+| --- | --- |
+| 先看帮助，无需初始化 | `$pstack:poteto-help 我应该从哪里开始？` |
+| 初始化项目或调整配置 | `$pstack:setup-pstack` |
+| 开始一项任务 | `$pstack:poteto-mode 查一下重复通知的原因，先别改代码。` |
+| 只改写提示词 | `$pstack:sharpen 让这条排障需求更具体。` |
+| 补看当前对话进展 | `$pstack:ketchup 我上次发言后做了什么，还有哪些事等我决定？` |
+| 学懂实现和设计原因 | `$pstack:teach 讲讲这个服务为什么要用幂等键。` |
+
+从 v0.15.52 起，其他工作流可以用自然语言描述，或在主入口后点名，例如 `$pstack:poteto-mode swarm 分头检查三个模块。` 已保存的旧提示词和定时任务如果直接调用隐藏的命令，也要改成这个写法。插件不会改写你的定时任务。
 
 ### 旧安装方式仍然可用
 
@@ -48,7 +61,7 @@ codex plugin add pstack@pstack-xzh
 
 ### 发布与恢复
 
-从包含[发布工作流](.github/workflows/marketplace.yml)的 `main` 创建正式 Release，标签使用 `vX.Y.Z` 或 `X.Y.Z`。GitHub Actions 读取 GitHub 标为 Latest 的版本，按标签检出源码并运行构建和测试。发布包的插件版本取自标签，上游版本仍由 `upstream.lock` 锁定。预发布版不会切换安装源。
+本地构建使用 [adapter/VERSION](adapter/VERSION) 作为插件版本。发版时同步更新该文件，从包含[发布工作流](.github/workflows/marketplace.yml)的 `main` 创建正式 Release，标签使用 `vX.Y.Z` 或 `X.Y.Z`。GitHub Actions 读取 GitHub 标为 Latest 的版本，按标签检出源码并运行构建和测试。发布包的插件版本取自标签，上游版本仍由 `upstream.lock` 锁定。预发布版不会切换安装源。
 
 工作流会补齐 ZIP 和 `SHA256SUMS.txt`，核对已有附件，再以普通提交更新 `marketplace`。重跑时不会覆盖附件或重复提交相同内容。若构建失败，修复后可在 [Actions](https://github.com/XZHXZHOvO/pstack-codex/actions/workflows/marketplace.yml) 的 `main` 上选择 Run workflow，重新同步当前 Latest。需要回退时，把上一份正式 Release 设为 Latest 再手动同步。已安装的客户端不会因此自动回退。
 
@@ -103,9 +116,9 @@ enabled = true
 | --- | --- |
 | 暂停交接 | `$pstack:poteto-mode 暂停，给我一份可以在新聊天中使用的交接摘要。` |
 | 继续指定会话 | `$pstack:poteto-mode 根据这份交接摘要继续，先核对当前分支和进度。` 也可以提供可核验的会话 ID。 |
-| 回忆多次讨论 | `$pstack:recall 看看本项目最近七天对重试策略做过哪些决定。` |
-| 复盘当前对话 | `$pstack:reflect 看这次排障有哪些经验值得写入现有 Skill。` |
-| 提炼个人习惯 | `$pstack:automate-me 用本项目最近四周的记录起草我的工作偏好，先给我看建议。` |
+| 回忆多次讨论 | `$pstack:poteto-mode recall 看看本项目最近七天对重试策略做过哪些决定。` |
+| 复盘当前对话 | `$pstack:poteto-mode reflect 看这次排障有哪些经验值得写入现有 Skill。` |
+| 提炼个人习惯 | `$pstack:poteto-mode automate-me 用本项目最近四周的记录起草我的工作偏好，先给我看建议。` |
 
 暂停时默认在聊天里留下脱敏摘要。读取旧会话需要宿主提供相应工具，并先核对主机、项目和会话身份。[范围筛选脚本](adapter/scripts/history-scope.mjs)只处理传入的元数据。缺少读取能力时使用交接摘要、用户提供的材料和项目现状，并说明缺口。详情见[会话读取规则](adapter/docs/harness/parts/25-history.md)。
 
@@ -114,7 +127,7 @@ Reflect 只复盘当前对话。Automate-me 新建时默认看最近四周，更
 ## 从哪里开始读
 
 1. [本地市场](.agents/plugins/marketplace.json) 把 `pstack@pstack-xzh` 指向 `dist/pstack-codex`。[构建脚本](scripts/build.mjs) 从 [锁定的提交](upstream.lock) 提取技能、指南和许可证，并添加 `adapter/` 下的文件。重新构建会替换生成目录，请在源文件里改。
-2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 名称。setup 自带整份向导，其余 59 个入口先运行[项目检查](adapter/scripts/project-preferences.mjs)的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 每个任务读一次 Codex 索引，按当前步骤补读规则。Codex 不会拦截直接读取本地 Markdown 的行为。
+2. [入口生成器](scripts/adapt-skills.mjs)保留所有 Skill 目录，插件清单只注册 `publicSkills` 中的六个目录。初始化向导自包含，帮助入口直接分段读取包内说明。其余 58 个技能先运行[项目检查](adapter/scripts/project-preferences.mjs)的 `--open <skill>`。检查通过后返回同目录的 `workflow.md` 正文。Agent 每个任务读一次 Codex 索引，按当前步骤补读规则。菜单可见性不限制读取本地 Markdown 的权限。
 3. 初始化时，[安装脚本](adapter/scripts/install-agents.mjs)只在目标项目的 `.codex/agents/` 下安装 [poteto-agent](adapter/templates/agents/poteto-agent.toml) 和 [comment-sicko](adapter/templates/agents/comment-sicko.toml)。相同内容跳过。遇到冲突先报告，保留原件。请在新的受信任会话里检查角色是否可用。单独调整偏好时只更新项目内的 `.codex/pstack.json`。
 4. 完成项目设置后，若当前会话还看不到角色，或 `spawn_agent` 没有 `agent_type`，主 Agent 可在授权范围内用通用 Agent，把角色说明、允许改动的文件、禁止事项和验收要求写进简报。需要补充时子 Agent 联系主 Agent。`swarm` 本来就使用通用 Agent。
 
@@ -206,7 +219,7 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 - [包完整性](tests/package.test.mjs) 验证来源、许可、打包文件、相对路径和向导中的旧指令。适配过的内容核对目标行为，其他文件逐项核对上游 Git 对象。[安装测试](tests/install-agents.test.mjs) 覆盖重复运行、补装、冲突、用户配置目录和符号链接。
 - [项目检查](tests/project-preferences.test.mjs) 逐个运行 59 个工作流的 `--open`，核对初始化前后返回的内容和项目隔离。[引导测试](tests/15-app-check.mjs) 在 Plan 模式使用结构化问题取消，在默认模式用文字改选。App Server 实际发出写入请求，测试先拒绝，用户模拟回复后再次授权。每版日志中预期出现一次 `rejected by user`。
-- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 逐项核对 60 个 Skill 的名称、路径、内容和启用状态。[读取探针](tests/skill-probe.mjs) 在调查路径中核对索引、进度与只读模块，输出三者的字节数。另用 `statechart` 刻意触发正文截断，按入口给出的行号补读，逐字节核对安装缓存和生成包。
+- [安装检查](scripts/check.mjs) 在临时 HOME 和 CODEX_HOME 中安装插件，通过 App Server 的 `skills/list` 核对 6 个入口的名称、路径和启用状态，再逐字节核对缓存里的 60 份技能文件和 59 份工作流正文。[读取探针](tests/skill-probe.mjs) 在初始化前读取帮助，初始化后验证 `teach` 能读取 `how`、`why` 和 `unslop`。另从主入口读取 `statechart`，刻意触发截断，按入口给出的行号补读。
 - [派发探针](tests/dispatch-probe.mjs) 在临时环境启用 `multi_agent_v2`，使用两个受信任的 Git 项目，只有一个运行安装器。每版 CLI 测 2 个角色 × 2 种安装状态 × 2 种历史策略。核对真实子线程、`agent_role`、开发者指令、任务简报、随机标记、工作目录和父任务收到的结果。
 - 同一探针还会在任务运行中把读取范围从两个文件缩小到一个，核对实际命令和返回的随机值。后续任务默认在独立新线程接收交接材料。另设对照，确认消息会在已完成的线程排队，`followup_task` 可以唤醒它。这个对照只验证工具能力。
 - 后台运行测试要求子线程先读完 `worker.md`，主线程随后读完自己的随机值，子线程才能继续读另一个文件并回报。主线程再读源文件复核。一组等报告，另一组继续执行普通命令并故意让子线程报错。日志显示实际是否调用了 `wait_agent`，以及复核接受或拒绝了哪份报告。
@@ -214,14 +227,17 @@ node tests/setup-defaults-probe.mjs /Applications/ChatGPT.app/Contents/Resources
 
 ### 入口传入字节数
 
-两版实测结果一致。各列为传入字节数 / 对应入口文件字节数。Codex 包的 setup 自包含，其余入口通过项目检查后另行读取正文。
+CLI 0.154.0 和桌面内置 CLI 0.179.0-alpha.5.1 实测结果一致。各列为传入字节数 / 对应入口文件字节数。
 
 | Skill | 上游 Claude Code 生成包 | Pstack 的 Codex 生成包 |
 | --- | --- | --- |
-| poteto-mode | 8000 / 11426 | 1472 / 1472 |
-| poteto-help | 8000 / 16148 | 1398 / 1398 |
+| poteto-mode | 8000 / 11426 | 1479 / 1479 |
+| poteto-help | 8000 / 16148 | 809 / 809 |
 | setup-pstack | 8000 / 8939 | 5441 / 5441 |
-| statechart | 8000 / 13297 | 1490 / 1490 |
+| sharpen | 未抽测 | 1127 / 1127 |
+| ketchup | 未抽测 | 1264 / 1264 |
+| teach | 未抽测 | 1291 / 1291 |
+| statechart | 8000 / 13297 | 主入口按需读取 |
 
 升级客户端或上游后重跑，特别留意 `poteto-mode/workflow.md` 末尾的 Playbooks 路由表。参考 [宿主的条件截断代码](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/ext/skills/src/host_prompt.rs#L81-L102)。
 

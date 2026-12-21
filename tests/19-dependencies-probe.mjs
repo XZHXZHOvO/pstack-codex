@@ -15,7 +15,8 @@ async function check(expected) {
     const lines = input.flatMap(m => m.content?.flatMap(c => c.text?.split('\n') ?? []) ?? [])
     const present = name => lines.some(line => line.startsWith('- ' + name + ':'))
     assert.ok(present('pstack:poteto-mode'))
-    assert.ok(present('pstack:unslop'))
+    assert.ok(present('pstack:teach'))
+    assert.equal(present('pstack:unslop'), false)
     for (const name of names) {
       assert.equal(present('pstack:' + name), false)
       assert.equal(present(kit + ':' + name), expected, name)

@@ -23,10 +23,14 @@ codex plugin add pstack@pstack-xzh
 
 ## 在目标项目使用
 
+在 Codex 输入 `$`，Pstack 提供六个入口。初始化前可用 `$pstack:poteto-help` 查看帮助。
+
 在 Codex 中打开要工作的项目，输入 `$pstack:setup-pstack`，按引导确认项目配置。每个项目首次使用时运行一次。然后在该项目新建受信任的会话，试试下面的请求。
 
 ```text
 $pstack:poteto-mode 请梳理项目的目录结构和测试入口，只读分析，不修改文件。
 ```
+
+也可以直接用 `$pstack:sharpen` 改写提示词、`$pstack:ketchup` 回顾本轮进展、`$pstack:teach` 理解代码。其他工作流在主入口后点名，例如 `$pstack:poteto-mode recall 回顾本项目最近一周的设计决策。`
 
 [完整说明](https://github.com/XZHXZHOvO/pstack-codex#readme) · [反馈问题](https://github.com/XZHXZHOvO/pstack-codex/issues)

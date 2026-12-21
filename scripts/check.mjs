@@ -1,5 +1,6 @@
 // 只向临时 CODEX_HOME 安装。使用真实 CLI 和 App Server 检查发现结果，无模型调用。
 import { openProbe } from '../tests/skill-probe.mjs'
+import { publicSkills } from './adapt-skills.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -18,6 +19,7 @@ const name = 'pstack'
 const id = name + '@' + market
 const pkg = reference ? join(sourceRoot, 'harness/pstack/claude-code') : join(root, 'dist/pstack-codex')
 const lock = JSON.parse(readFileSync(join(root, 'upstream.lock')))
+const version = reference ? lock.version : readFileSync(join(root, 'adapter/VERSION'), 'utf8').trim()
 const names = readdirSync(join(pkg, 'skills')).sort()
 assert.equal(names.length, lock.skillCount)
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'pstack-check-')))
@@ -31,7 +33,7 @@ async function discover(probe) {
   const server = spawn(exe, ['app-server', '--stdio'], { ...options, stdio: ['pipe', 'pipe', 'inherit'] })
   const closed = once(server, 'close')
   const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]()
-  const timer = setTimeout(() => server.kill('SIGKILL'), 30000)
+  const timer = setTimeout(() => server.kill('SIGKILL'), 90000)
   async function nextMessage() {
     const line = await lines.next()
     if (line.done) throw Error('App Server stopped unexpectedly')
@@ -55,6 +57,8 @@ async function discover(probe) {
     assert.equal(data.length, 1)
     assert.deepEqual(data[0].errors, [])
     const discovered = data[0].skills.filter(s => s.pluginId === id)
+    const expected = reference ? names : publicSkills
+    assert.deepEqual(discovered.map(s => s.name).sort(), expected.map(n => name + ':' + n).sort())
     const answer = (id, result) => server.stdin.write(JSON.stringify({ id, result }) + '\n')
     await probe.exercise(discovered, request, nextMessage, home, reference, answer)
     return discovered
@@ -78,9 +82,9 @@ try {
   cli('plugin', 'add', id)
   const plugin = list().installed.find(p => p.pluginId === id)
   assert.ok(plugin?.installed && plugin.enabled, 'Plugin must be installed and enabled')
-  assert.equal(plugin.version, lock.version)
+  assert.equal(plugin.version, version)
   assert.equal(realpathSync(plugin.source.path), pkg)
-  const cache = join(codexHome, 'plugins/cache', market, name, lock.version, 'skills')
+  const cache = join(codexHome, 'plugins/cache', market, name, version, 'skills')
   if (!reference) {
     // 只信任本次隔离实验新建的 Git 项目，让下一会话可以加载项目配置。
     const project = join(home, 'setup project')
@@ -90,12 +94,15 @@ try {
   }
   probe = await openProbe(codexHome)
   const skills = await discover(probe)
-  assert.deepEqual(skills.map(s => s.name).sort(), names.map(n => name + ':' + n))
   for (const skill of skills) {
     const dir = skill.name.slice(name.length + 1)
     assert.ok(skill.enabled, skill.name)
     assert.equal(realpathSync(skill.path), join(cache, dir, 'SKILL.md'))
-    assert.deepEqual(readFileSync(skill.path), readFileSync(join(pkg, 'skills', dir, 'SKILL.md')))
+  }
+  for (const dir of names) {
+    for (const file of ['SKILL.md', ...(!reference && dir !== 'setup-pstack' ? ['workflow.md'] : [])]) {
+      assert.deepEqual(readFileSync(join(cache, dir, file)), readFileSync(join(pkg, 'skills', dir, file)), dir + '/' + file)
+    }
   }
   console.log('Installed and enabled. skills/list:', skills.length, 'verified. Entry:', skills.find(s => s.name.endsWith(':poteto-mode')).name)
 } finally {

@@ -1,6 +1,6 @@
 // 仅用本机模拟端点。调查路径由测试指定，Codex 实际执行命令。
 import assert from 'node:assert/strict'
-import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { dirname, join, relative } from 'node:path'
@@ -132,25 +132,27 @@ export async function openProbe(codexHome) {
         samples.length = 0
         const workdir = dirname(skill.path)
         const reads = paths.flatMap(path => {
-          if (path === guide) return entrySegments(source, workdir, path)
+          if (path === guide || (dir === 'poteto-help' && path === 'workflow.md')) return entrySegments(source, workdir, path)
           if (!path.endsWith('workflow.md')) return segments(workdir, path)
           const name = path === 'workflow.md' ? dir : path.split('/')[1]
           const root = "'" + project.replaceAll("'", "'\\''") + "'"
           return [{ path, cmd: 'node ../../scripts/project-preferences.mjs --project ' + root + ' --open ' + name }]
         })
         // 强制缩小 --open 的单次回传上限，仅在实际截断时才发出后续读取。
-        const clipOpen = dir === 'statechart' && paths.length > 0
-        if (clipOpen) {
-          assert.match(reads[0].cmd, / --open statechart$/)
-          reads[0].max_output_tokens = 512
-          reads.push(...entrySegments(source, workdir, 'workflow.md'))
+        const clipIndex = reads.findIndex(r => r.path === '../statechart/workflow.md')
+        if (clipIndex >= 0) {
+          const clipped = reads[clipIndex]
+          assert.match(clipped.cmd, / --open statechart$/)
+          clipped.max_output_tokens = 512
+          const entry = readFileSync(join(workdir, '../statechart/SKILL.md'), 'utf8')
+          reads.splice(clipIndex + 1, 0, ...entrySegments(entry, workdir, clipped.path))
         }
         const calls = reads.map(({ cmd, max_output_tokens }, index) => ({
           type: 'function_call', id: 'fc_' + index, name: 'exec_command', call_id: 'read_' + (index + 1),
           arguments: JSON.stringify({ cmd, workdir, login: false, max_output_tokens })
         }))
         nextCall = payload => {
-          if (clipOpen && samples.length === 1) {
+          if (clipIndex >= 0 && samples.length === clipIndex + 1) {
             const output = payload.input.at(-1)?.output ?? ''
             if (!output.includes('\nProcess exited with code 0\n') || !output.includes('\nWarning: truncated output')) return
           }
@@ -179,8 +181,8 @@ export async function openProbe(codexHome) {
             break
           }
         }
-        if (clipOpen) {
-          const clipped = readResult(samples[0], samples[1], calls[0], 'workflow.md')
+        if (clipIndex >= 0) {
+          const clipped = readResult(samples[clipIndex], samples[clipIndex + 1], calls[clipIndex], reads[clipIndex].path)
           assert.match(clipped, /…[1-9]\d* (?:tokens|chars) truncated…/)
         }
         assert.equal(samples.length, 1 + reads.length, 'Expected one initial request and one per read')
@@ -198,7 +200,7 @@ export async function openProbe(codexHome) {
         if (!reference) assert.ok(complete, 'Skill body truncated: ' + dir)
         const bodies = new Map()
         reads.forEach(({ path }, i) => {
-          if (clipOpen && i === 0) return
+          if (i === clipIndex) return
           const part = readResult(samples[i], samples[i + 1], calls[i], path)
           bodies.set(path, (bodies.get(path) ?? '') + part)
         })
@@ -214,9 +216,14 @@ export async function openProbe(codexHome) {
         }
         if (route === investigation) console.log('Investigation Codex index and modules:', adapterBytes, 'bytes')
       }
-      for (const dir of ['poteto-mode', 'poteto-help', 'statechart']) await run(dir)
-      await run('setup-pstack')
+      const entries = reference ? ['poteto-mode', 'poteto-help', 'statechart', 'setup-pstack']
+        : skills.map(s => s.name.split(':')[1])
+      for (const dir of entries) await run(dir)
       if (reference) return
+      const project = join(cwd, 'setup project')
+      assert.ok(!existsSync(join(project, '.codex')))
+      await run('poteto-help', () => ['workflow.md'], project, '第一次使用，先只介绍入口。')
+      assert.ok(!existsSync(join(project, '.codex')))
       // 用同一个隔离的 App Server 验证各工作流，各场景自行开启新线程。
       const checks = readdirSync(new URL('.', import.meta.url)).filter(f => /^\d+-app-check\.mjs$/.test(f))
       for (const file of checks.sort()) {
@@ -226,8 +233,13 @@ export async function openProbe(codexHome) {
           script(items) { samples.length = 0; nextCall = () => items[samples.length] }
         })
       }
-      await run('statechart', workflow, join(cwd, 'setup project'),
-        '只验证工作流截断后的分段补读，不运行模型检查。')
+      const nested = name => ['../' + name + '/SKILL.md', '../' + name + '/workflow.md']
+      await run('sharpen', workflow, project, '仅改写提示词。')
+      await run('ketchup', entry => [...workflow(entry), ...nested('bro')], project, '总结本轮变更。')
+      await run('teach', entry => [...workflow(entry), ...nested('how'), ...nested('why'), ...nested('unslop')],
+        project, '讲解本次变更的实现和原因。')
+      await run('poteto-mode', entry => [...workflow(entry), ...nested('statechart')], project,
+        'statechart 只验证工作流截断后的分段补读，不运行模型检查。')
       console.log('Verified statechart recovery after truncated --open.')
       // 仅读取已安装的调度规则与调用路径，不创建真实计划。
       await run('poteto-mode', entry => [...workflow(entry, '23-automation.md', '23-heartbeat.md', '23-cron.md'),
@@ -248,7 +260,7 @@ export async function openProbe(codexHome) {
         ['reflect', '25-history.md', '25-skills.md'],
         ['automate-me', '25-history.md', '25-selection.md', '25-skills.md']
       ]) {
-        await run(dir, entry => workflow(entry, ...modules), join(cwd, 'setup project'), checkHistory)
+        await run('poteto-mode', entry => [...workflow(entry, ...modules), ...nested(dir)], project, dir + ' ' + checkHistory)
       }
       console.log('25 Verified installed pickup, pause, recall, reflect and automate-me files. No user history read.')
     }

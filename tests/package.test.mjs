@@ -12,6 +12,7 @@ const lock = json('upstream.lock')
 const market = json('.agents/plugins/marketplace.json')
 const [entry] = market.plugins
 const pkg = resolve(root, entry.source.path)
+const menu = ['poteto-mode', 'setup-pstack', 'poteto-help', 'sharpen', 'ketchup', 'teach']
 const git = (...args) => execFileSync('git', ['-C', join(root, '../cursor-plugins'), ...args])
 
 test('沿用上游 pstack 名称，只有 Codex 原生清单，保留许可', () => {
@@ -24,8 +25,8 @@ test('沿用上游 pstack 名称，只有 Codex 原生清单，保留许可', ()
   assert.equal(manifest.name, entry.name)
   assert.equal(manifest.interface.displayName, 'Pstack')
   assert.equal(manifest.homepage, 'https://github.com/XZHXZHOvO/pstack-codex')
-  assert.equal(manifest.version, lock.version)
-  assert.equal(manifest.skills, './skills/')
+  assert.equal(manifest.version, readFileSync(join(root, 'adapter/VERSION'), 'utf8').trim())
+  assert.deepEqual(manifest.skills, menu.map(name => './skills/' + name + '/'))
   assert.equal(manifest.author.name, 'xzh')
   assert.equal(manifest.interface.developerName, manifest.author.name)
   assert.equal(manifest.interface.websiteUrl, manifest.homepage)
@@ -42,6 +43,28 @@ const active = path => readFileSync(join(pkg, path), 'utf8')
 const mapped = ['poteto-mode', 'poteto-help', 'swarm', 'arena', 'interrogate']
 const changedBooks = ['feature', 'refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'eval']
 
+test('帮助页的 36 项和主入口的 24 条原则覆盖全包，提示只使用六个公开命令', () => {
+  const help = active('skills/poteto-help/workflow.md')
+  const mode = active('skills/poteto-mode/workflow.md')
+  assert.match(mode, /\.\.\/poteto-help\/workflow\.md#pick-a-skill/)
+  const rows = help.split('|---|---|\n')[1].split('\n\n')[0].split('\n')
+  const routes = rows.map(line => {
+    const name = line.match(/\(\.\.\/([\w-]+)\/SKILL\.md\)/)?.[1] ?? 'poteto-help'
+    const prompt = '$pstack:' + (menu.includes(name) ? name : 'poteto-mode ' + name)
+    assert.ok(line.split('|')[2].includes('`' + prompt + '`'), line)
+    return name
+  })
+  const section = mode.split('## Principles\n')[1].split('## Autonomy\n')[0]
+  const principles = [...section.matchAll(/^- \*\*([^*]+)\*\*(?: \(\*\*(principle-[\w-]+)\*\*\))?/gm)]
+    .map(([, title, slug]) => slug ?? 'principle-' + title.toLowerCase().replace(/[.,]/g, '').replaceAll(' ', '-'))
+  assert.equal(routes.length, 36)
+  assert.equal(principles.length, 24)
+  assert.deepEqual([...routes, ...principles].sort(), readdirSync(join(pkg, 'skills')).sort())
+  for (const path of readdirSync(pkg, { recursive: true }).filter(path => path.endsWith('.md'))) {
+    for (const [, name] of active(path).matchAll(/\$pstack:([\w-]+)/g)) assert.ok(menu.includes(name), path + ' ' + name)
+  }
+})
+
 test('入口在注入上限内，按入口命令读完整索引和分段还原长工作流', () => {
   const guide = 'docs/harness/codex.md'
   for (const name of readdirSync(join(pkg, 'skills'))) {
@@ -50,9 +73,9 @@ test('入口在注入上限内，按入口命令读完整索引和分段还原�
     if (name === 'setup-pstack') continue
     const workflow = 'skills/' + name + '/workflow.md'
     const commands = [...entry.matchAll(/^sed -n '(\d+),(\d+)p' "<package>\/([^"]+)"$/gm)]
-    for (const path of [guide, workflow]) {
+    for (const path of name === 'poteto-help' ? [workflow] : [guide, workflow]) {
       const source = active(path)
-      if (path === workflow && Buffer.byteLength(source) <= 7000) continue
+      if (name !== 'poteto-help' && path === workflow && Buffer.byteLength(source) <= 7000) continue
       const lines = source.match(/[^\n]*\n|[^\n]+$/g)
       let next = 1
       for (const [, from, to, file] of commands) {
@@ -67,7 +90,7 @@ test('入口在注入上限内，按入口命令读完整索引和分段还原�
   }
 })
 
-test('60 个入口保留技能清单，除 setup 全部先检查当前项目，其他上游文件逐字节核对', () => {
+test('保留全部 60 个技能，除初始化和只读帮助都先检查当前项目，其他上游文件逐字节核对', () => {
   const prefix = lock.commit + ':pstack'
   const expected = git('ls-tree', '-r', prefix, '--', 'skills', 'docs/guide').toString().trim().split('\n')
   const names = expected.map(line => line.split('\t')[1]).filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))
@@ -90,10 +113,19 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
     }
     if (skill) {
       const body = file.toString()
-      const header = body.match(/^---\n[\s\S]*?\n---\n/)[0]
-      assert.ok(body.includes('--open ' + skill + '\n'), skill)
-      assert.match(body, /On failure stop.*\$pstack:setup-pstack/)
-      assert.match(body, /mappings over upstream instructions/)
+      let header = body.match(/^---\n[\s\S]*?\n---\n/)[0]
+      if (menu.includes(skill)) {
+        assert.doesNotMatch(header, /\/(poteto-mode|poteto-help|sharpen|ketchup|teach)\b/)
+        header = header.replace(/\$pstack:([\w-]+)/g, '/$1')
+      }
+      if (skill === 'poteto-help') {
+        assert.match(body, /before project setup.*Explain only.*Do not start workflows/)
+        assert.doesNotMatch(body, /--open|--setup|--apply/)
+      } else {
+        assert.ok(body.includes('--open ' + skill + '\n'), skill)
+        assert.match(body, /On failure stop.*\$pstack:setup-pstack/)
+        assert.match(body, /mappings over upstream instructions/)
+      }
       const link = body.match(/\[Codex guide\]\(([^)]+)\)/)
       assert.equal(resolve(pkg, dirname(path), link[1]), join(pkg, 'docs/harness/codex.md'))
       const workflow = active('skills/' + skill + '/workflow.md')
@@ -153,7 +185,7 @@ test('60 个入口保留技能清单，除 setup 全部先检查当前项目，�
         .replace(/^The Codex workflow ends at the handoff\..*\n\n/m,
           () => source.match(/^## Land the stack with Shipping\n[\s\S]*?(?=^Next: )/m)[0])
         .replace(/^Run this check once first\..*$/m, () => introduction)
-        .replace(/^\$pstack:maintain-verification-skill$/m, '/maintain-verification-skill'))
+        .replace(/^\$pstack:poteto-mode maintain-verification-skill$/m, '/maintain-verification-skill'))
     }
     if (['docs/guide/README.md', 'docs/guide/02-poteto-mode.md', 'docs/guide/10-recipes-and-pitfalls.md'].includes(path)) {
       assert.match(file.toString(), /01-setup\.md\)/)

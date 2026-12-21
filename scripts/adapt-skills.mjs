@@ -1,6 +1,10 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// Codex discovers these directories only. Keep all sibling files for local routing.
+export const publicSkills = ['poteto-mode', 'setup-pstack', 'poteto-help', 'sharpen', 'ketchup', 'teach']
+const promptFor = name => '`$pstack:' + (publicSkills.includes(name) ? name : 'poteto-mode ' + name) + '`'
+
 // The desktop CLI can drop the middle of a successful tool result. Split on whole UTF-8 lines.
 export const readBudget = 7000
 function readCommands(path, text) {
@@ -22,8 +26,21 @@ function readCommands(path, text) {
   return ['```sh', ...commands, '```'].join('\n')
 }
 
-// Keep frontmatter discoverable. Only the setup entry carries a workflow before initialization.
+// Setup and read-only help work before initialization. All task entries check the project.
 function entry(header, name, guide, workflow) {
+  if (name === 'poteto-help') return header + [
+    '',
+    '# Pstack help',
+    '',
+    'Help is available before project setup. Explain only. Do not start workflows, delegate, initialize or write files. Direct users to `$pstack:setup-pstack` before project work.',
+    '',
+    'Read the packaged help in separate calls. Resolve <package> two directories above this SKILL.md. Retry clipped ranges in smaller calls.',
+    '',
+    readCommands('skills/poteto-help/workflow.md', workflow),
+    '',
+    'For host-specific questions consult the [Codex guide](../../docs/harness/codex.md) and the relevant module as reference only.',
+    ''
+  ].join('\n')
   return header + [
     '',
     '# ' + name + ' · Pstack',
@@ -73,21 +90,27 @@ function adaptWorkflow(name, body) {
     if (!table) throw Error('Missing help index')
     return [
       '# Pstack help',
-      'Answer in the user’s language. For help, explain the steps without starting a task. For work, route to `$pstack:poteto-mode`. Read the relevant file and link the source of the answer. Adapt at most one [example](references/recipes.md) to the available Codex features. Use fully qualified Codex skill names in prompts.',
+      'Answer in the user’s language. Explain the steps without starting a task. Link the source of the answer. Adapt at most one [example](references/recipes.md) using the Codex prompts below.',
+      'The complete menu is ' + publicSkills.map(promptFor).join(', ') + '. For internal workflows, type the name after `$pstack:poteto-mode` or describe the goal in plain language.',
       '## Setup and changes',
       'See the [Codex setup guide](../../docs/guide/01-setup.md). Every project needs `$pstack:setup-pstack` first. Run it again to change model or effort per assignment. A new trusted session may be needed to discover installed roles. Check the Codex guide before describing supported tools, history, cloud features or speed.',
       table.trim().replace('Pick a model for each role and a reasoning budget', 'Manage project models and effort')
+        .replace('Name a skill directly', 'Use the exact prompt in the table')
         .replace('covered under principles below', 'listed in the poteto-mode Principles section')
         .replace('as cloud agents', 'with available Codex agents')
-        .replace(/`\/([a-z-]+)`/g, '`$pstack:$1`'),
+        .replace(/`\/([a-z-]+)`/g, (_, skill) => promptFor(skill)),
       '## Playbooks and principles',
       'Use the [poteto-mode entry](../poteto-mode/SKILL.md) and its Playbooks and Principles sections. A user can name a playbook in the task, for example “pause safely” or “run the eval playbook”. To steer a step, name a principle like “prove it works” and request the actual output. Check that any required verification skill is available.',
       '## Troubleshooting',
-      'For missing preferences, check the target project with `--ready`. For blocked overrides, check permissions and available models. For a new task, explicitly invoke the relevant skill. For competing writes use separate worktrees. For an unproven result, ask for direct verification. For recurring mistakes, use `$pstack:correct` within the requested scope.',
+      'For missing preferences, suggest `$pstack:setup-pstack`. For blocked overrides, check permissions and available models. For competing writes use separate worktrees. For an unproven result, ask for direct verification. For recurring mistakes, suggest ' + promptFor('correct') + ' within the requested scope.',
       ''
     ].join('\n\n')
   }
   if (name === 'poteto-mode') {
+    body = replace(body, /^Bundled skills live .*$/m,
+      'Bundled skills live at `../<name>/SKILL.md` from this file. Include this file’s absolute path in every `poteto-agent` prompt.\n\nWhen the user specifies a bundled workflow after `$pstack:poteto-mode`, follow that workflow for the requested task. For an unclear match, consult the [skill table](../poteto-help/workflow.md#pick-a-skill) as a lookup only. Resolve names only to existing bundled entries. Follow the Codex guide for their project checks.')
+    body = replace(body, /The operator's rules live in skills that only load from a slash command, so they reach another agent no other way\./,
+      'Workers need the package instructions even when a skill is absent from the menu.')
     body = replace(body, /\*\*Use `subagent_type:[\s\S]+?(?=You own every subagent)/,
       'Follow the Codex guide for delegation, model selection and effort. Use the project settings returned by `--ready` for implementation, review or worker. Respect the user’s scope and host permissions. Use poteto-agent for direct playbook delegates and the specified workflow role for routed skills.\n\n')
     body = replace(body, /^- PR status → .*$/m,
@@ -95,7 +118,7 @@ function adaptWorkflow(name, body) {
     body = replace(body, /^## Playbooks$/m,
       '## Playbooks\n\nThe index includes upstream files. Do not route to Shipping. Hand off at merge readiness.')
     body = replace(body, /^## Principles$/m,
-      '- Prior work → follow [Session history](../../docs/harness/codex.md#session-history). For a named session or handoff use **Session pickup**. Pause only on request with **Pause safely**. For multiple chats use `$pstack:recall`. For current-session lessons use `$pstack:reflect`. For a personal mode use `$pstack:automate-me`.\n\n## Principles')
+      '- Prior work → follow [Session history](../../docs/harness/codex.md#session-history). For a named session or handoff use **Session pickup**. Pause only on request with **Pause safely**. For multiple chats use **recall**. For current-session lessons use **reflect**. For a personal mode use **automate-me**.\n\n## Principles')
     body = replace(body, /^\*\*Just do it\.\*\* .*$/m,
       '**Proceed within scope.** Use available tools for authorized work. A workflow cannot grant permission to publish changes, contact others or start scheduled work.')
     return body.replace('Task subagent', 'Codex subagent').replace('the todolist tool', 'the Codex task list')
@@ -165,6 +188,10 @@ export function buildSkills(root, next, skills) {
     if (!header || !/^[a-z0-9-]+$/.test(name)) throw Error('Unexpected skill entry ' + name)
     const override = join(root, 'adapter/skills', name, 'workflow.md')
     const body = existsSync(override) ? readFileSync(override, 'utf8') : adaptWorkflow(name, source.slice(header.length))
+    if (publicSkills.includes(name)) {
+      header = header.replace(/^description: .+$/m, line => line.replace(/\/([a-z-]+)/g,
+        (text, skill) => publicSkills.includes(skill) ? '$pstack:' + skill : text))
+    }
     if (name === 'automate-me' && existsSync(override)) {
       header = replace(header, /^description: .*$/m,
         'description: Draft or update a personal Codex mode skill from confirmed preferences and scoped work history. Use when asked to automate me or capture a working style.')
@@ -203,7 +230,7 @@ export function buildSkills(root, next, skills) {
     writeFileSync(path, replace(readFileSync(path, 'utf8'), pattern, value))
   }
   updateGuide('README.md', /^# The pstack guide$/m,
-    '# The pstack guide\n\nIn Codex, [initialize each project](./01-setup.md) first. Read slash names in these upstream examples as `$pstack:<name>` for bundled skills. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.')
+    '# The pstack guide\n\nUse `$pstack:poteto-help` for the [menu](../../skills/poteto-help/workflow.md#pick-a-skill). In Codex, [initialize each project](./01-setup.md) before work. For bundled skills outside the menu, translate slash examples like `/how` to `$pstack:poteto-mode how`. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.')
   updateGuide('02-poteto-mode.md', /^Short works because .*$/m,
     'After [project setup](./01-setup.md), explicitly start each new task with `$pstack:poteto-mode` and describe your goal. The workflow supplies the playbook.')
   updateGuide('03-understand.md', /^\[`\/recall`\].*$/m,
@@ -222,7 +249,7 @@ export function buildSkills(root, next, skills) {
   updateGuide('06-verify-and-ship.md', /\.cursor\/skills\/verify-/g, '.agents/skills/verify-')
   updateGuide('06-verify-and-ship.md', /^Apps change, and feature maps .*$/m,
     'Run this check once first. Only if the user requests recurring independent checks, follow [Standalone project runs](../harness/codex.md#standalone-project-runs). A scheduled check needs separate authorization for publishing changes.')
-  updateGuide('06-verify-and-ship.md', /^\/maintain-verification-skill$/m, '$pstack:maintain-verification-skill')
+  updateGuide('06-verify-and-ship.md', /^\/maintain-verification-skill$/m, '$pstack:poteto-mode maintain-verification-skill')
   updateGuide('06-verify-and-ship.md', /^The \[Opening a PR playbook\].*$/m,
     'The [Opening a PR playbook](../../skills/poteto-mode/playbooks/opening-a-pr.md) prepares a short description and verification evidence. Follow [PR permissions](../harness/codex.md#pr-permissions) before pushing or opening anything. Opening a PR does not start monitoring.')
   updateGuide('06-verify-and-ship.md', /^Babysit watches the PR, .*$/m,

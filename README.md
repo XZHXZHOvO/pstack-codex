@@ -6,7 +6,15 @@ xzh 维护的 Pstack 仓库，在 Lauren Tan（poteto）的 [pstack 0.15.51](htt
 
 ## 快速开始
 
-使用 Node.js、Git、tar 和支持本地插件市场的 Codex CLI。在同一父目录下克隆本项目和上游仓库。构建脚本使用 [upstream.lock](upstream.lock) 指定的 Git 提交，完整克隆上游可保留所需历史。
+在装有 Git、Node.js 和支持插件的 Codex CLI 的机器上，打开任意目录，执行一行命令。
+
+```bash
+codex plugin marketplace add XZHXZHOvO/pstack-codex@marketplace && codex plugin add pstack@pstack-xzh
+```
+
+**每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+
+安装命令直接使用 [marketplace 分支](https://github.com/XZHXZHOvO/pstack-codex/tree/marketplace)的成品，无需克隆源码。也可以下载 [Release 的 ZIP](https://github.com/XZHXZHOvO/pstack-codex/releases/latest)，按包内 `INSTALL.md` 安装。两种方式选一种即可。
 
 Codex 插件页能展示来自多个来源的插件。这个仓库的[市场清单](.agents/plugins/marketplace.json)提供一份名为 **Pstack XZH** 的目录，目前只列了一个插件。
 
@@ -19,6 +27,10 @@ Codex 插件页能展示来自多个来源的插件。这个仓库的[市场清�
 
 Codex 中只启用一份名为 `pstack` 的插件。两份同名插件同时启用时，输入 `$pstack:poteto-mode` 可能无法加载任何一份。迁移时先停用已安装的上游 `pstack@cursor-plugins` 和旧市场中的 `pstack@pstack-local` 或 `pstack-codex@pstack-local`。Cursor 自己的安装不受影响。
 
+### 从源码构建（开发用）
+
+使用 Node.js、Git、tar 和支持本地插件市场的 Codex CLI。在同一父目录下克隆本项目和上游仓库。构建脚本使用 [upstream.lock](upstream.lock) 指定的 Git 提交，完整克隆上游可保留所需历史。
+
 ```bash
 git clone https://github.com/cursor/plugins.git cursor-plugins
 git clone https://github.com/XZHXZHOvO/pstack-codex.git
@@ -28,7 +40,11 @@ codex plugin marketplace add "$PWD"
 codex plugin add pstack@pstack-xzh
 ```
 
-**每个项目首次使用前，先在目标项目运行 `$pstack:setup-pstack`。** 完成后，在新的受信任会话中用 `$pstack:poteto-mode` 开始任务。上游许可证见 [LICENSE](LICENSE)。
+### 发布与恢复
+
+从包含[发布工作流](.github/workflows/marketplace.yml)的 `main` 创建正式 Release，标签使用 `vX.Y.Z` 或 `X.Y.Z`。GitHub Actions 读取 GitHub 标为 Latest 的版本，按标签检出源码并运行构建和测试。发布包的插件版本取自标签，上游版本仍由 `upstream.lock` 锁定。预发布版不会切换安装源。
+
+工作流会补齐 ZIP 和 `SHA256SUMS.txt`，核对已有附件，再以普通提交更新 `marketplace`。重跑时不会覆盖附件或重复提交相同内容。若构建失败，修复后可在 [Actions](https://github.com/XZHXZHOvO/pstack-codex/actions/workflows/marketplace.yml) 的 `main` 上选择 Run workflow，重新同步当前 Latest。需要回退时，把上一份正式 Release 设为 Latest 再手动同步。已安装的客户端不会因此自动回退。
 
 ## 第一次设置
 

@@ -8,7 +8,7 @@ Treat upstream `.cursor/`, `agent-transcripts/`, `create-skill`, `/loop` and clo
 
 Keep the active package (`../../` here) separate from the target project. Never mix plugin copies or borrow another project's settings. On project change verify the working directory and restart from the entry. If setup fails, stop and direct the user to `$pstack:setup-pstack`. Workers report failure to the parent. Never initialize implicitly.
 
-Read the selected `skills/poteto-mode/playbooks/<slug>.md` and follow its conditions. For each routed skill or principle, read `skills/<name>/SKILL.md` in full using the host skill reader if available for this copy, otherwise `exec_command`. Run its project check and follow the returned workflow in this task. Reading alone starts no child task.
+Read the selected `skills/poteto-mode/playbooks/<slug>.md` and follow its conditions. Bundled workflows need no menu entry. Treat upstream skill invocations as local reads, including `how` and `why` for `teach`. For each routed skill or principle, read `skills/<name>/SKILL.md` in full using the host skill reader if available for this copy, otherwise `exec_command`. Run its project check and follow the returned workflow in this task. Reading alone starts no child task. For user prompts use the commands in `skills/poteto-help/workflow.md`.
 
 Read this index in full. Before each action read only its matching modules below, relative to this file. A link to a heading here requires the module under it. Reuse completed reads within this task. Read one file per tool call. If clipped, retry smaller line ranges until complete. If unavailable, report the missing path and skip the affected action.
 

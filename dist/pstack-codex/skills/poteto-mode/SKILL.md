@@ -1,6 +1,6 @@
 ---
 name: poteto-mode
-description: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /poteto-mode, or requests to work in this style.
+description: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, $pstack:poteto-mode, or requests to work in this style.
 disable-model-invocation: true
 icon: crown
 color: yellow
@@ -27,6 +27,6 @@ Apply these mappings over upstream instructions. Even successful output can be c
 Only if --open was clipped, recover the workflow in separate calls too.
 
 ```sh
-sed -n '1,70p' "<package>/skills/poteto-mode/workflow.md"
-sed -n '71,97p' "<package>/skills/poteto-mode/workflow.md"
+sed -n '1,68p' "<package>/skills/poteto-mode/workflow.md"
+sed -n '69,99p' "<package>/skills/poteto-mode/workflow.md"
 ```

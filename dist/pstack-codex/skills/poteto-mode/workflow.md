@@ -1,7 +1,9 @@
 
 # Poteto mode
 
-Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
+Bundled skills live at `../<name>/SKILL.md` from this file. Include this file’s absolute path in every `poteto-agent` prompt.
+
+When the user specifies a bundled workflow after `$pstack:poteto-mode`, follow that workflow for the requested task. For an unclear match, consult the [skill table](../poteto-help/workflow.md#pick-a-skill) as a lookup only. Resolve names only to existing bundled entries. Follow the Codex guide for their project checks.
 
 ## Non-negotiables
 
@@ -10,7 +12,7 @@ The Principles section below grounds every trigger. In your reply, name each pri
 The remaining triggers live only here:
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
-- Starting any agent, whether a Codex subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`.
+- Starting any agent, whether a Codex subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. Workers need the package instructions even when a skill is absent from the menu. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
@@ -21,7 +23,7 @@ The remaining triggers live only here:
 - Bot review comments → judge each on its merits.
 - Long or unattended work → **show-me-your-work**.
 
-- Prior work → follow [Session history](../../docs/harness/codex.md#session-history). For a named session or handoff use **Session pickup**. Pause only on request with **Pause safely**. For multiple chats use `$pstack:recall`. For current-session lessons use `$pstack:reflect`. For a personal mode use `$pstack:automate-me`.
+- Prior work → follow [Session history](../../docs/harness/codex.md#session-history). For a named session or handoff use **Session pickup**. Pause only on request with **Pause safely**. For multiple chats use **recall**. For current-session lessons use **reflect**. For a personal mode use **automate-me**.
 
 ## Principles
 

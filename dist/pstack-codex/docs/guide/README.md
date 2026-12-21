@@ -1,6 +1,6 @@
 # The pstack guide
 
-In Codex, [initialize each project](./01-setup.md) first. Read slash names in these upstream examples as `$pstack:<name>` for bundled skills. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.
+Use `$pstack:poteto-help` for the [menu](../../skills/poteto-help/workflow.md#pick-a-skill). In Codex, [initialize each project](./01-setup.md) before work. For bundled skills outside the menu, translate slash examples like `/how` to `$pstack:poteto-mode how`. See the [Codex guide](../harness/codex.md) for tool mappings and limits. Upstream examples of history, automation and cloud services may be unavailable.
 
 pstack works best when you stop micromanaging the agent. You describe what you want and how you'll know it's done. `/poteto-mode` picks the playbook, runs the other skills as the steps need them, and shows you the evidence. This guide teaches that habit with realistic prompts.
 

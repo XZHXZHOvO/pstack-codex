@@ -1,30 +1,18 @@
 ---
 name: poteto-help
-description: Guides users through pstack setup, /poteto-mode, and picking the skill, playbook, or principle for a task. Type /poteto-help with a question.
+description: Guides users through pstack setup, $pstack:poteto-mode, and picking the skill, playbook, or principle for a task. Type $pstack:poteto-help with a question.
 disable-model-invocation: true
 ---
 
-# poteto-help · Pstack
+# Pstack help
 
-First resolve the target project root (Git root for a repository) and the package root two directories above this SKILL.md. Use absolute paths. Run only this read-only check before starting the workflow:
+Help is available before project setup. Explain only. Do not start workflows, delegate, initialize or write files. Direct users to `$pstack:setup-pstack` before project work.
 
-```sh
-node "<package>/scripts/project-preferences.mjs" --project "<project>" --open poteto-help
-```
-
-On failure stop. Explain the error and direct the user to `$pstack:setup-pstack` for this project. Do not write, delegate, open a workflow directly or start work with defaults.
-
-On success read the [Codex guide](../../docs/harness/codex.md) index once per task from this package. Read only the modules needed for the current step, each in its own call. Reuse them in this task.
+Read the packaged help in separate calls. Resolve <package> two directories above this SKILL.md. Retry clipped ranges in smaller calls.
 
 ```sh
-sed -n '1,95p' "<package>/docs/harness/codex.md"
+sed -n '1,60p' "<package>/skills/poteto-help/workflow.md"
+sed -n '61,72p' "<package>/skills/poteto-help/workflow.md"
 ```
 
-Apply these mappings over upstream instructions. Even successful output can be clipped. Check --open and subsequent reads for omissions. Retry clipped ranges in smaller separate calls. Resolve workflow paths here.
-
-Only if --open was clipped, recover the workflow in separate calls too.
-
-```sh
-sed -n '1,64p' "<package>/skills/poteto-help/workflow.md"
-sed -n '65,70p' "<package>/skills/poteto-help/workflow.md"
-```
+For host-specific questions consult the [Codex guide](../../docs/harness/codex.md) and the relevant module as reference only.

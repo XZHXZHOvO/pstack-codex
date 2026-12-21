@@ -1,6 +1,6 @@
 {
   "name": "pstack",
-  "version": "0.15.51",
+  "version": "0.15.52",
   "interface": {
     "displayName": "Pstack",
     "developerName": "xzh",
@@ -14,5 +14,12 @@
   },
   "license": "MIT",
   "homepage": "https://github.com/XZHXZHOvO/pstack-codex",
-  "skills": "./skills/"
+  "skills": [
+    "./skills/poteto-mode/",
+    "./skills/setup-pstack/",
+    "./skills/poteto-help/",
+    "./skills/sharpen/",
+    "./skills/ketchup/",
+    "./skills/teach/"
+  ]
 }
